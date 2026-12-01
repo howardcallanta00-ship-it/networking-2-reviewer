@@ -77,6 +77,10 @@
       moon: '<path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/>',
       sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
       clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+      home: '<path d="M3 11l9-7 9 7"/><path d="M5 10v10h5v-6h4v6h5V10"/>',
+      search: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/>',
+      chart: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
+      sliders: '<path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/>',
       book: '<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5v14z"/><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"/>'
     }[name];
     return '<svg aria-hidden="true" width="' + size + '" height="' + size + '" viewBox="0 0 24 24" fill="none" stroke="' + color + '" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">' + p + '</svg>';
@@ -85,7 +89,7 @@
     var r = (size - stroke) / 2, c = 2 * Math.PI * r, d = Math.max(0, Math.min(1, frac)) * c;
     return '<svg aria-hidden="true" width="' + size + '" height="' + size + '" viewBox="0 0 ' + size + ' ' + size + '">' +
       '<circle cx="' + size / 2 + '" cy="' + size / 2 + '" r="' + r + '" fill="none" stroke="' + track + '" stroke-width="' + stroke + '"/>' +
-      '<circle cx="' + size / 2 + '" cy="' + size / 2 + '" r="' + r + '" fill="none" stroke="' + color + '" stroke-width="' + stroke + '" stroke-linecap="round" stroke-dasharray="' + d.toFixed(1) + ' ' + c.toFixed(1) + '" transform="rotate(-90 ' + size / 2 + ' ' + size / 2 + ')"/></svg>';
+      '<circle class="rf" style="--c:' + c.toFixed(1) + '" cx="' + size / 2 + '" cy="' + size / 2 + '" r="' + r + '" fill="none" stroke="' + color + '" stroke-width="' + stroke + '" stroke-linecap="round" stroke-dasharray="' + d.toFixed(1) + ' ' + c.toFixed(1) + '" transform="rotate(-90 ' + size / 2 + ' ' + size / 2 + ')"/></svg>';
   }
   function toast(msg) {
     var t = document.createElement('div');
@@ -109,6 +113,102 @@
   store.read = store.read || {};      // module number -> true when the lesson was finished
   store.prefs = Object.assign({ groups: ['m1-4'], shuffleOpts: true, shuffleQs: true, count: '20', timer: '60', goal: 20 }, store.prefs || {});
   function persist() { save(KEY, store); }
+
+  // ---------- display settings (size, theme, motion, haptics) ----------
+  var UI_KEY = 'ccna2r:ui';
+  var ui = Object.assign({ size: 'default', theme: 'system', motion: 'auto', haptics: true }, load(UI_KEY, {}) || {});
+  if (!load(UI_KEY, null)) { try { var oldTheme = localStorage.getItem('ccna2r:theme'); if (oldTheme === 'dark' || oldTheme === 'light') ui.theme = oldTheme; } catch (e) {} }
+  function motionOn() {
+    if (ui.motion === 'reduced') return false;
+    if (ui.motion === 'full') return true;
+    return !(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
+  }
+  function applyUI() {
+    var r = document.documentElement;
+    r.setAttribute('data-size', ui.size);
+    if (ui.theme === 'system') r.removeAttribute('data-theme'); else r.setAttribute('data-theme', ui.theme);
+    r.setAttribute('data-motion', motionOn() ? 'full' : 'reduced');
+    var dark = ui.theme === 'dark' || (ui.theme === 'system' && window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches);
+    var mt = document.querySelector('meta[name="theme-color"]'); if (mt) mt.setAttribute('content', dark ? '#050B1A' : '#0B1B3A');
+    save(UI_KEY, ui);
+  }
+  function buzz(pattern) { if (ui.haptics && navigator.vibrate) { try { navigator.vibrate(pattern); } catch (e) {} } }
+  applyUI();
+
+  // One-shot effects for the next render only (so re-renders don't replay them).
+  var FX = {};
+
+  // Confetti burst from a point (or the centre of an element). Pure DOM + CSS, removed after it plays.
+  function confetti(from, count) {
+    if (!motionOn()) return;
+    var x = window.innerWidth / 2, y = window.innerHeight / 3;
+    if (from && from.getBoundingClientRect) { var r = from.getBoundingClientRect(); x = r.left + r.width / 2; y = r.top + r.height / 2; }
+    var colors = ['#22C55E', '#3B82F6', '#F59E0B', '#E11D48', '#7C3AED', '#14B8A6'];
+    var layer = document.createElement('div');
+    layer.className = 'confetti'; layer.setAttribute('aria-hidden', 'true');
+    for (var i = 0; i < (count || 18); i++) {
+      var p = document.createElement('i');
+      var ang = Math.random() * Math.PI * 2, dist = 50 + Math.random() * (count > 30 ? 220 : 110);
+      p.style.left = x + 'px'; p.style.top = y + 'px';
+      p.style.setProperty('--dx', Math.cos(ang) * dist + 'px');
+      p.style.setProperty('--dy', Math.sin(ang) * dist * 0.7 + 90 + 'px');
+      p.style.setProperty('--r', (Math.random() * 720 - 360) + 'deg');
+      p.style.background = colors[i % colors.length];
+      p.style.animationDelay = Math.random() * 80 + 'ms';
+      if (i % 3 === 0) p.style.borderRadius = '50%';
+      layer.appendChild(p);
+    }
+    document.documentElement.appendChild(layer);
+    setTimeout(function () { layer.remove(); }, 1400);
+  }
+
+  // Count numbers up when a page appears.
+  function countUp(root) {
+    if (!motionOn()) return;
+    $all('[data-count]', root).forEach(function (el) {
+      var end = Number(el.getAttribute('data-count')), suffix = el.getAttribute('data-suffix') || '', t0 = null;
+      if (!end) return;
+      function step(t) {
+        if (!t0) t0 = t;
+        var k = Math.min(1, (t - t0) / 700), e = 1 - Math.pow(1 - k, 3);
+        el.textContent = Math.round(end * e) + suffix;
+        if (k < 1) requestAnimationFrame(step);
+      }
+      el.textContent = '0' + suffix;
+      requestAnimationFrame(step);
+    });
+  }
+
+  function openSettings() {
+    var old = $('dialog.sheet'); if (old) old.remove();
+    var d = document.createElement('dialog');
+    d.className = 'sheet';
+    d.setAttribute('aria-labelledby', 'set-title');
+    function seg(name, label, opts) {
+      return '<fieldset class="seg"><legend>' + label + '</legend><div class="seg-opts">' + opts.map(function (o) {
+        return '<label><input type="radio" name="' + name + '" value="' + o[0] + '"' + (String(ui[name]) === String(o[0]) ? ' checked' : '') + '><span>' + o[1] + '</span></label>';
+      }).join('') + '</div></fieldset>';
+    }
+    d.innerHTML = '<form method="dialog" class="sheet-body">' +
+      '<div class="sheet-head"><h2 id="set-title">Display</h2><button class="icon-btn" value="close" aria-label="Close settings">' + icon('x') + '</button></div>' +
+      seg('size', 'Interface size', [['compact', '<span style="font-size:12px">Aa</span> Compact'], ['default', '<span style="font-size:14px">Aa</span> Default'], ['large', '<span style="font-size:16px">Aa</span> Large']]) +
+      seg('theme', 'Theme', [['system', 'System'], ['light', 'Light'], ['dark', 'Dark']]) +
+      seg('motion', 'Animations', [['auto', 'Auto'], ['full', 'Full'], ['reduced', 'Reduced']]) +
+      seg('haptics', 'Vibration on answers (phones)', [['true', 'On'], ['false', 'Off']]) +
+      '<p class="hint" style="margin:0">Saved on this device. "Auto" animations follow your system\'s reduce-motion setting.</p>' +
+      '<button class="btn primary big" value="close" style="width:100%">Done</button></form>';
+    // Lives outside <body> so the interface-size zoom doesn't shift or shrink the sheet itself.
+    document.documentElement.appendChild(d);
+    d.addEventListener('change', function (e) {
+      var t = e.target; if (!t.name) return;
+      ui[t.name] = t.name === 'haptics' ? t.value === 'true' : t.value;
+      applyUI(); render();
+      if (t.name === 'haptics' && ui.haptics) buzz(12);
+    });
+    d.addEventListener('click', function (e) { if (e.target === d) d.close(); });
+    d.addEventListener('close', function () { setTimeout(function () { d.remove(); }, 250); var b = $('[data-act="settings"]'); if (b) b.focus({ preventScroll: true }); });
+    if (d.showModal) d.showModal(); else d.setAttribute('open', '');
+  }
 
   function record(id, ok) {
     var s = store.q[id] || (store.q[id] = { a: 0, c: 0, last: 0, ok2: 0 });
@@ -246,17 +346,39 @@
     var sameView = viewKey === lastViewKey;
     var fk = sameView ? focusKey() : null;
     var y = window.scrollY;
+    var firstRender = lastViewKey === null;
+    lastViewKey = viewKey;
+    var update = function () { renderNow(h, app, sameView, fk, y, firstRender); };
+    // Smooth page-to-page transition where the browser supports it.
+    if (!sameView && !firstRender && motionOn() && document.startViewTransition) {
+      try { document.startViewTransition(update); return; } catch (e) { /* fall through */ }
+    }
+    update();
+  }
+  var TABBED = { home: 1, learn: 1, browse: 1, progress: 1 };
+  function renderNow(h, app, sameView, fk, y, firstRender) {
+    var tab = null;
     if (h.indexOf('#/q') === 0 && S) app.innerHTML = viewQuiz();
-    else if (h.indexOf('#/results') === 0 && S) app.innerHTML = viewResults();
-    else if (h.indexOf('#/browse') === 0) app.innerHTML = viewBrowse();
+    else if (h.indexOf('#/results') === 0 && S) { app.innerHTML = viewResults(); tab = 'home'; }
+    else if (h.indexOf('#/browse') === 0) { app.innerHTML = viewBrowse(); tab = 'browse'; }
     else if (h.indexOf('#/learn') === 0) {
-      if (!LESSONS) { app.innerHTML = '<p class="empty">Loading lessons…</p>'; loadLessons().then(render); return; }
+      if (!LESSONS) { app.innerHTML = skeleton(); loadLessons().then(function () { lastViewKey = null; render(); }); return; }
       var lm = h.match(/^#\/learn\/(\d+)/);
       app.innerHTML = lm ? viewLesson(Number(lm[1])) : viewLearn();
+      if (!lm) tab = 'learn';
     }
-    else if (h.indexOf('#/progress') === 0) app.innerHTML = viewProgress();
-    else app.innerHTML = viewHome();
+    else if (h.indexOf('#/progress') === 0) { app.innerHTML = viewProgress(); tab = 'progress'; }
+    else { app.innerHTML = viewHome(); tab = 'home'; }
+    if (tab) app.insertAdjacentHTML('beforeend', tabbar(tab));
+    // Entrance animations only when the page itself changed, never on in-page re-renders.
+    app.classList.toggle('enter', !sameView);
+    FX = {};
     bind();
+    if (!sameView) {
+      countUp(app);
+      var party = $('[data-celebrate]', app);
+      if (party) setTimeout(function () { confetti($('.ring', party), 70); buzz([20, 40, 20]); }, 380);
+    }
     if (h.indexOf('#/q') === 0 && S && S.deadline && !S.submitted) {
       timerHandle = setInterval(tick, 1000); tick();
     }
@@ -269,7 +391,16 @@
       var head = $('.qtext');
       if (head && h.indexOf('#/q') === 0) { head.setAttribute('tabindex', '-1'); head.focus({ preventScroll: true }); }
     }
-    lastViewKey = viewKey;
+  }
+  function skeleton() {
+    return '<div class="skel" aria-busy="true" aria-label="Loading"><div class="skel-hero"><i style="width:40%"></i><i style="width:70%;height:34px"></i><i style="width:55%"></i></div>' +
+      '<div class="wrap skel-body"><i></i><i></i><i></i></div></div>';
+  }
+  function tabbar(active) {
+    var items = [['#/', 'home', 'Home', 'home'], ['#/learn', 'book', 'Learn', 'learn'], ['#/browse', 'search', 'Browse', 'browse'], ['#/progress', 'chart', 'Progress', 'progress']];
+    return '<nav class="tabbar" aria-label="Sections">' + items.map(function (it) {
+      return '<a href="' + it[0] + '"' + (active === it[3] ? ' aria-current="page"' : '') + '>' + icon(it[1], 21) + '<span>' + it[2] + '</span></a>';
+    }).join('') + '<button type="button" data-act="settings" aria-label="Display settings">' + icon('sliders', 21) + '<span>Display</span></button></nav>';
   }
 
   // ---------- shared chrome ----------
@@ -280,7 +411,8 @@
     return '<header class="wrap topbar">' +
       '<a class="brand" href="#/"><span class="logo">C2</span><span><b>CCNA 2 Reviewer</b><small>Switching, Routing &amp; Wireless Essentials v7</small></span></a>' +
       '<nav class="nav" aria-label="Main">' + link('#/', 'Home', 'home') + link('#/learn', 'Learn', 'learn') + link('#/browse', 'Browse', 'browse') + link('#/progress', 'Progress', 'progress') +
-      '<button class="icon-btn" data-act="theme" aria-label="Switch to ' + (dark ? 'light' : 'dark') + ' theme">' + icon(dark ? 'sun' : 'moon') + '</button></nav></header>';
+      '<button class="icon-btn" data-act="theme" aria-label="Switch to ' + (dark ? 'light' : 'dark') + ' theme">' + icon(dark ? 'sun' : 'moon') + '</button>' +
+      '<button class="icon-btn" data-act="settings" aria-label="Display settings: size, theme, animations">' + icon('sliders') + '</button></nav></header>';
   }
   function netArt() {
     return '<svg class="net" aria-hidden="true" viewBox="0 0 1280 330" preserveAspectRatio="xMidYMid slice"><g stroke="#1E3A8A" stroke-width="1.5" fill="none">' +
@@ -330,7 +462,7 @@
       '<button class="btn big" data-act="start" data-mode="flash"' + noSel + '>Flashcards</button></div>' +
       (noSel ? '<p style="font-size:14px;color:#FCD34D">Select at least one module group below to start.</p>' : '') + '</div>' +
       '<div class="goal-card"><div class="ring">' + ring(112, 10, done / goal, '#F59E0B', '#1E3A8A') +
-      '<div class="val"><b>' + done + '</b><small>of ' + goal + ' today</small></div></div>' +
+      '<div class="val"><b data-count="' + done + '">' + done + '</b><small>of ' + goal + ' today</small></div></div>' +
       '<div><b style="color:#fff">Daily goal</b><div style="font-size:13px;color:#CBD5E1;margin-top:4px">' +
       (done >= goal ? 'Goal reached. Nice work!' : (goal - done) + ' more to ' + (s && !store.days[today()] ? 'keep your streak alive.' : 'hit today\'s goal.')) +
       '</div><div class="week" aria-label="Days studied this week">' + days.join('') + '</div></div></div>' +
@@ -472,7 +604,7 @@
           else if (!sel && o.correct) { cls = 'missed'; tag = 'Correct answer'; }
         }
         if (q.kind === 'order' && S.reveal[id]) { tag = 'Step ' + (oi + 1); cls = 'right'; }
-        return '<button type="button" class="opt ' + cls + '" data-act="pick" data-oi="' + oi + '"' +
+        return '<button type="button" class="opt ' + cls + (FX.pick === oi ? ' just' : '') + (FX.verdict && cls ? ' fx' : '') + '" style="--n:' + n + '" data-act="pick" data-oi="' + oi + '"' +
           (auto && !cls ? ' aria-pressed="' + sel + '"' : '') + ((done && !(exam && !S.submitted)) || !auto ? ' disabled' : '') + '>' +
           '<span class="k">' + (n + 1) + '</span><span class="t' + (isCli(o.text) ? ' cli' : '') + '">' + esc(o.text) + '</span>' +
           (tag ? '<span class="tag">' + tag + '</span>' : '') + '</button>';
@@ -488,8 +620,8 @@
     if (showFeedback && auto) {
       var gr = grade(q, picked);
       verdict = gr.ok
-        ? '<div role="status" class="verdict ok"><span class="vi">' + icon('check', 20, '#fff') + '</span><div><b>Correct!</b><small>' + (best >= 3 ? best + ' in a row — you\'re on fire.' : 'Nice. Keep the run going.') + '</small></div></div>'
-        : '<div role="status" class="verdict bad"><span class="vi">' + icon('alert', 20, '#fff') + '</span><div><b>' + (gr.hits ? 'So close — ' + gr.hits + ' of ' + gr.need + ' right' : 'Not quite') + '</b><small>It\'s been added to Review missed, so you\'ll see it again.</small></div></div>';
+        ? '<div role="status" class="verdict ok' + (FX.verdict ? ' fx' : '') + '"><span class="vi">' + icon('check', 20, '#fff') + '</span><div><b>Correct!</b><small>' + (best >= 3 ? best + ' in a row — you\'re on fire.' : 'Nice. Keep the run going.') + '</small></div></div>'
+        : '<div role="status" class="verdict bad' + (FX.verdict ? ' fx' : '') + '"><span class="vi">' + icon('alert', 20, '#fff') + '</span><div><b>' + (gr.hits ? 'So close — ' + gr.hits + ' of ' + gr.need + ' right' : 'Not quite') + '</b><small>It\'s been added to Review missed, so you\'ll see it again.</small></div></div>';
     }
     if (!auto) {
       if (!S.reveal[id]) verdict = '<div class="selfgrade"><button class="btn primary" data-act="reveal">Reveal answer</button><span class="hint" style="align-self:center">' + (q.kind === 'match' ? 'Matching item — try it first, then compare.' : q.kind === 'statement' ? 'Fact to review — read it and check the explanation.' : '') + '</span></div>';
@@ -498,7 +630,7 @@
     }
 
     var flagged = !!store.flags[id];
-    var card = '<article class="qcard" style="--gc:' + gs.color + '">' +
+    var card = '<article class="qcard' + (FX.verdict === 'bad' ? ' shake' : '') + '" style="--gc:' + gs.color + '">' +
       '<div class="qmeta"><div class="chips"><span class="chip" style="background:color-mix(in srgb,' + gs.color + ' 14%, transparent);color:' + gs.color + '">' + esc(g.range.toUpperCase()) + ' · Q' + q.num + '</span>' +
       (q.topic ? '<span class="chip">TOPIC ' + esc(q.topic) + '</span>' : '') +
       (q.kind === 'multi' ? '<span class="chip">Choose ' + q.choose + '</span>' : '') +
@@ -549,7 +681,7 @@
       '<span><kbd>←</kbd> <kbd>→</kbd> previous / next</span><span><kbd>E</kbd> show / hide explanation</span><span><kbd>F</kbd> flag question</span></div></aside>';
 
     return bar + '<main class="wrap"><div class="quiz"><div class="main">' + card +
-      (showExplain ? explainHtml(q, true) : '') + nav + '</div>' + aside + '</div></main>' + footer();
+      (showExplain ? explainHtml(q, true).replace('class="explain"', FX.verdict ? 'class="explain fx"' : 'class="explain"') : '') + nav + '</div>' + aside + '</div></main>' + footer();
   }
 
   // ---------- FLASHCARDS ----------
@@ -562,7 +694,7 @@
     var front = '<span class="face-label">QUESTION</span><h1 class="qtext">' + esc(q.question) + '</h1>' + stemHtml(q) +
       (q.options.length && q.kind !== 'order' ? '<ul class="opts-list" style="margin:0;padding-left:20px">' + q.options.map(function (o) { return '<li style="white-space:pre-line">' + esc(o.text) + '</li>'; }).join('') + '</ul>' : '');
     var answer = back ? '<span class="face-label">ANSWER</span>' + answerKeyHtml(q) : '<p class="hint" style="margin:0">Tap the card or press <kbd>Enter</kbd> to flip · swipe or use <kbd>←</kbd> <kbd>→</kbd> to move between cards.</p>';
-    var card = '<article class="qcard flash" style="--gc:' + gs.color + '" data-act="flip" tabindex="0" role="button" aria-label="Flip card">' +
+    var card = '<article class="qcard flash' + (FX.flip ? ' flip-in' : '') + '" style="--gc:' + gs.color + '" data-act="flip" tabindex="0" role="button" aria-label="Flip card">' +
       '<div class="qmeta"><div class="chips"><span class="chip" style="color:' + gs.color + '">' + esc(g.range.toUpperCase()) + ' · Q' + q.num + '</span></div></div>' + front + answer + '</article>';
     var controls = back
       ? '<div class="qnav"><button class="btn big" data-act="prev"' + (S.i === 0 ? ' disabled' : '') + '>Previous</button><div class="r">' +
@@ -599,13 +731,13 @@
         (q.explain && q.explain.s ? '<div class="ri-a muted">' + inline(q.explain.s) + '</div>' : '') + '</div>';
     }).join('') : '<p class="muted">Nothing to review — every answer was right.</p>';
 
-    return '<div class="hero">' + netArt() + header('') + '<section class="wrap hero-body"><div class="hero-copy">' +
+    return '<div class="hero"' + (pass ? ' data-celebrate' : '') + '>' + netArt() + header('') + '<section class="wrap hero-body"><div class="hero-copy">' +
       '<span class="pill ' + (pass ? 'score' : 'streak') + '" style="align-self:flex-start">' + (pass ? 'Passed the 80% target' : 'Below the 80% target — keep going') + '</span>' +
       '<h1>' + (S.mode === 'exam' ? 'Exam results' : 'Session complete') + '</h1><p>' + esc(S.label) + ' · ' + mins + ' min</p>' +
       '<div class="actions"><button class="btn primary big" data-act="retry-wrong"' + (wrong.length ? '' : ' disabled') + '>Retry the ' + wrong.length + ' I missed</button>' +
       '<button class="btn big" data-act="review-session">Review answers</button><a class="btn big" href="#/">Home</a></div></div>' +
       '<div class="goal-card"><div class="ring">' + ring(120, 12, score / 100, pass ? '#22C55E' : '#F59E0B', '#1E3A8A') +
-      '<div class="val"><b>' + score + '%</b><small>' + right + ' of ' + total + '</small></div></div>' +
+      '<div class="val"><b data-count="' + score + '" data-suffix="%">' + score + '%</b><small>' + right + ' of ' + total + '</small></div></div>' +
       '<div style="color:#CBD5E1;font-size:14px">' + (pass ? 'Strong work. Try an exam with more groups mixed in.' : 'Review the misses below, then drill them from Review missed.') + '</div></div></section></div>' +
       '<main class="wrap"><section class="row"><div class="card"><h3>By module group</h3>' + groupRows + '</div></section>' +
       '<section class="card"><h3>Questions to review (' + wrong.length + ')</h3>' + review + '</section></main>' + footer();
@@ -724,7 +856,7 @@
     return '<div class="qbar"><div class="wrap"><a class="icon-btn" href="#/learn" aria-label="All lessons">' + icon('back') + '</a>' +
       '<div class="title"><b>Module ' + m + ' · ' + esc(l.title) + '</b><small>' + l.time + ' min read · ' + qn + ' practice questions</small></div>' +
       '<div class="pills">' + (done ? '<span class="pill score">' + icon('check', 14, '#BBF7D0') + 'Read</span>' : '') + '</div></div></div>' +
-      '<main class="wrap"><div class="quiz"><div class="main">' +
+      '<main class="wrap"><div class="quiz lesson-layout"><div class="main">' +
       '<article class="lesson" style="--gc:' + gs.color + '">' +
       '<span class="chip" style="align-self:flex-start;color:' + gs.color + ';background:color-mix(in srgb,' + gs.color + ' 14%, transparent)">MODULE ' + m + '</span>' +
       '<h1 class="l-title">' + esc(l.title) + '</h1>' +
@@ -768,16 +900,35 @@
     var q = current(), id = q.id, picked = S.sel[id] || [];
     if (!picked.length || S.done[id]) return;
     var gr = grade(q, picked);
+    var goalBefore = store.days[today()] || 0;
     S.done[id] = true; S.res[id] = gr.ok;
     if (S.mode !== 'exam') record(id, gr.ok);
+    FX.verdict = gr.ok ? 'ok' : 'bad';
     saveSession(); render();
+    celebrate(gr.ok, goalBefore);
     // Bring the verdict (and the start of the explanation) into view without a jarring jump.
     var v = $('.verdict');
     if (v) {
       var r = v.getBoundingClientRect();
-      if (r.top < 70 || r.bottom > window.innerHeight - 40) v.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      var bottomBar = window.innerWidth <= 560 ? 90 : 40;
+      if (r.top < 70 || r.bottom > window.innerHeight - bottomBar) v.scrollIntoView({ behavior: motionOn() ? 'smooth' : 'auto', block: 'start' });
     }
     var nb = $('.qnav [data-act="next"], .qnav [data-act="finish"]'); if (nb) nb.focus({ preventScroll: true });
+  }
+  // Feedback after an answer: haptics, a small burst for correct, a big one for streaks and the daily goal.
+  function celebrate(ok, goalBefore) {
+    var run = 0;
+    for (var i = S.i; i >= 0; i--) { if (S.res[S.ids[i]] === true) run++; else break; }
+    var goal = store.prefs.goal, now = store.days[today()] || 0;
+    if (ok) {
+      buzz(15);
+      var vi = $('.verdict .vi');
+      if (goalBefore < goal && now >= goal) { confetti(null, 60); toast('Daily goal reached — ' + goal + ' questions today!'); }
+      else if (run > 0 && run % 5 === 0) { confetti(vi, 40); toast(run + ' in a row — nice streak!'); }
+      else confetti(vi, 14);
+    } else {
+      buzz([30, 50, 30]);
+    }
   }
   function pick(oi) {
     var q = current(), id = q.id;
@@ -788,6 +939,8 @@
     else if (at >= 0) p.splice(at, 1);
     else { if (p.length >= q.choose) p.shift(); p.push(oi); }
     S.sel[id] = p;
+    FX.pick = oi;
+    buzz(6);
     if (S.mode === 'exam') {
       S.done[id] = p.length > 0;
       if (!p.length) delete S.done[id];
@@ -798,9 +951,11 @@
   function selfGrade(ok) {
     var id = S.ids[S.i];
     if (S.done[id] && S.mode !== 'flash') return;
+    var goalBefore = store.days[today()] || 0;
     if (!S.done[id] || S.res[id] !== ok) record(id, ok);
     S.done[id] = true; S.res[id] = ok; S.reveal[id] = true;
     saveSession();
+    celebrate(ok, goalBefore);
     if (S.i < S.ids.length - 1) move(1); else if (S.mode === 'flash') go('#/results'); else render();
   }
   function submitExam(force) {
@@ -915,11 +1070,12 @@
       case 'theme': {
         var dark = document.documentElement.getAttribute('data-theme') === 'dark' ||
           (!document.documentElement.getAttribute('data-theme') && matchMedia('(prefers-color-scheme: dark)').matches);
-        var next = dark ? 'light' : 'dark';
-        document.documentElement.setAttribute('data-theme', next);
-        try { localStorage.setItem('ccna2r:theme', next); } catch (e) {}
-        render(); break;
+        ui.theme = dark ? 'light' : 'dark';
+        var swap = function () { applyUI(); render(); };
+        if (motionOn() && document.startViewTransition) document.startViewTransition(swap); else swap();
+        break;
       }
+      case 'settings': openSettings(); break;
       case 'start': buildSession(el.getAttribute('data-mode')); break;
       case 'practice-module': {
         var mm = Number(el.getAttribute('data-m'));
@@ -954,7 +1110,7 @@
       }
       case 'reveal': S.reveal[S.ids[S.i]] = true; saveSession(); render(); break;
       case 'self': selfGrade(el.getAttribute('data-ok') === '1'); break;
-      case 'flip': S.reveal[S.ids[S.i]] = !S.reveal[S.ids[S.i]]; saveSession(); render(); break;
+      case 'flip': S.reveal[S.ids[S.i]] = !S.reveal[S.ids[S.i]]; FX.flip = true; saveSession(); render(); break;
       case 'submit': submitExam(false); break;
       case 'finish': go('#/results'); break;
       case 'retry-wrong': {
