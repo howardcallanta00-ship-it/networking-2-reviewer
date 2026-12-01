@@ -342,21 +342,28 @@
     clearInterval(timerHandle);
     var h = location.hash || '#/';
     var app = $('#app');
-    var viewKey = h.split('?')[0] + '|' + (S && h.indexOf('#/q') === 0 ? S.i : '');
+    var route = h.split('?')[0];
+    var qi = S && h.indexOf('#/q') === 0 ? S.i : null;
+    var viewKey = route + '|' + (qi == null ? '' : qi);
     var sameView = viewKey === lastViewKey;
+    var routeChanged = route !== lastRoute;
+    // Moving between questions in a session: slide just the question, in the direction moved.
+    var swap = !sameView && !routeChanged && qi != null && lastQi != null ? (qi > lastQi ? 'next' : 'prev') : null;
     var fk = sameView ? focusKey() : null;
     var y = window.scrollY;
     var firstRender = lastViewKey === null;
-    lastViewKey = viewKey;
-    var update = function () { renderNow(h, app, sameView, fk, y, firstRender); };
-    // Smooth page-to-page transition where the browser supports it.
-    if (!sameView && !firstRender && motionOn() && document.startViewTransition) {
+    lastViewKey = viewKey; lastRoute = route; lastQi = qi;
+    var update = function () { renderNow(h, app, sameView, fk, y, firstRender, swap); };
+    // A quick crossfade between different pages, where the browser supports it.
+    if (routeChanged && !firstRender && motionOn() && document.startViewTransition && !document.hidden) {
       try { document.startViewTransition(update); return; } catch (e) { /* fall through */ }
     }
     update();
   }
-  var TABBED = { home: 1, learn: 1, browse: 1, progress: 1 };
-  function renderNow(h, app, sameView, fk, y, firstRender) {
+  var lastRoute = null, lastQi = null;
+  // Instant scroll, regardless of any smooth-scroll setting, so a page change never animates the scroll.
+  function jumpTo(y) { try { window.scrollTo({ top: y, left: 0, behavior: 'instant' }); } catch (e) { window.scrollTo(0, y); } }
+  function renderNow(h, app, sameView, fk, y, firstRender, swap) {
     var tab = null;
     if (h.indexOf('#/q') === 0 && S) app.innerHTML = viewQuiz();
     else if (h.indexOf('#/results') === 0 && S) { app.innerHTML = viewResults(); tab = 'home'; }
@@ -371,7 +378,9 @@
     else { app.innerHTML = viewHome(); tab = 'home'; }
     if (tab) app.insertAdjacentHTML('beforeend', tabbar(tab));
     // Entrance animations only when the page itself changed, never on in-page re-renders.
-    app.classList.toggle('enter', !sameView);
+    app.classList.toggle('enter', !sameView && !swap);
+    app.classList.toggle('swap-next', swap === 'next');
+    app.classList.toggle('swap-prev', swap === 'prev');
     FX = {};
     bind();
     if (!sameView) {
@@ -384,10 +393,10 @@
     }
     // Only jump to the top when the page or the question actually changed.
     if (sameView) {
-      window.scrollTo(0, y);
+      jumpTo(y);
       if (fk) { var f = $(fk); if (f && !f.disabled) f.focus({ preventScroll: true }); }
     } else {
-      window.scrollTo(0, 0);
+      jumpTo(0);
       var head = $('.qtext');
       if (head && h.indexOf('#/q') === 0) { head.setAttribute('tabindex', '-1'); head.focus({ preventScroll: true }); }
     }

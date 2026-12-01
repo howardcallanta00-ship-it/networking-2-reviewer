@@ -306,50 +306,53 @@ html[data-size="large"] body { zoom: 1.1; }
 /* =========================================================
    Motion
    ========================================================= */
-:root { --ease-out: cubic-bezier(.2, .8, .2, 1); --ease-spring: cubic-bezier(.2, 1.4, .4, 1); }
-html { scroll-behavior: smooth; }
+/* Motion principles: one animation system per change, GPU-only properties
+   (opacity + transform), short durations, a single shared easing. */
+:root { --ease-out: cubic-bezier(.22, 1, .36, 1); --ease-spring: cubic-bezier(.34, 1.4, .64, 1); }
 
-/* page transition (View Transitions API) */
-::view-transition-old(root) { animation: vt-out .18s ease-in both; }
-::view-transition-new(root) { animation: vt-in .32s var(--ease-out) both; }
-@keyframes vt-out { to { opacity: 0; transform: translateY(-6px); } }
-@keyframes vt-in { from { opacity: 0; transform: translateY(10px); } }
+/* Page-to-page: a plain, quick crossfade of the content. Nothing slides,
+   so nothing can stutter; the tab bar is kept out of the snapshot. */
+::view-transition-old(root) { animation: vt-out .14s ease-out both; }
+::view-transition-new(root) { animation: vt-in .22s ease-out both; }
+@keyframes vt-out { to { opacity: 0; } }
+@keyframes vt-in { from { opacity: 0; } }
+.tabbar { view-transition-name: tabbar; }
+::view-transition-old(tabbar), ::view-transition-new(tabbar) { animation: none; }
+::view-transition-group(tabbar) { animation: none; }
 
-/* entrance: staggered rise, only when the page changed (#app.enter) */
-@keyframes rise { from { opacity: 0; transform: translateY(14px); } }
+/* Entrance on a new page: a few big blocks rise 8px, lightly staggered. */
+@keyframes rise { from { opacity: 0; transform: translate3d(0, 8px, 0); } }
 @keyframes fade { from { opacity: 0; } }
-#app.enter .hero-copy > *, #app.enter .goal-card, #app.enter main > *, #app.enter .groups > *,
-#app.enter .lesson-group > .lesson-row, #app.enter .quiz .main > *, #app.enter .quiz > aside > * {
-  animation: rise .55s var(--ease-out) both;
+#app.enter .hero-copy, #app.enter .goal-card, #app.enter main > *, #app.enter .quiz .main > *, #app.enter .quiz > aside {
+  animation: rise .38s var(--ease-out) both;
 }
-#app.enter .hero-copy > :nth-child(2), #app.enter main > :nth-child(2), #app.enter .groups > :nth-child(2), #app.enter .quiz .main > :nth-child(2) { animation-delay: .05s; }
-#app.enter .hero-copy > :nth-child(3), #app.enter main > :nth-child(3), #app.enter .groups > :nth-child(3), #app.enter .quiz .main > :nth-child(3) { animation-delay: .1s; }
-#app.enter .hero-copy > :nth-child(4), #app.enter main > :nth-child(4), #app.enter .groups > :nth-child(4) { animation-delay: .15s; }
-#app.enter .goal-card, #app.enter main > :nth-child(5), #app.enter .groups > :nth-child(5) { animation-delay: .2s; }
-#app.enter .groups > :nth-child(6), #app.enter main > :nth-child(n+6) { animation-delay: .25s; }
-#app.enter .quiz > aside > * { animation-delay: .12s; }
-#app.enter .opt { animation: rise .45s var(--ease-out) both; animation-delay: calc(.06s + var(--n, 0) * .045s); }
-#app.enter .hero .net { animation: fade 1.2s ease both; }
-#app.enter .lesson-group > .lesson-row:nth-child(n+2) { animation-delay: .08s; }
+#app.enter .goal-card, #app.enter main > :nth-child(2), #app.enter .quiz .main > :nth-child(2), #app.enter .quiz > aside { animation-delay: .04s; }
+#app.enter main > :nth-child(3), #app.enter .quiz .main > :nth-child(3) { animation-delay: .08s; }
+#app.enter main > :nth-child(n+4) { animation-delay: .12s; }
 
-/* rings draw themselves */
+/* Next / previous question: only the question area slides, in the direction you moved. */
+@keyframes q-next { from { opacity: 0; transform: translate3d(24px, 0, 0); } }
+@keyframes q-prev { from { opacity: 0; transform: translate3d(-24px, 0, 0); } }
+#app.swap-next .quiz .main > :not(.qnav) { animation: q-next .3s var(--ease-out) both; }
+#app.swap-prev .quiz .main > :not(.qnav) { animation: q-prev .3s var(--ease-out) both; }
+#app.swap-next .quiz .main > :nth-child(2), #app.swap-prev .quiz .main > :nth-child(2) { animation-delay: .03s; }
+
+/* rings and bars fill in once, after the page has settled */
 @keyframes ring-in { from { stroke-dasharray: 0 var(--c, 999); } }
-#app.enter .rf { animation: ring-in 1s .15s var(--ease-out) both; }
-.bar i { transition: width .6s var(--ease-out); }
-#app.enter .bar i { animation: bar-in .9s .2s var(--ease-out) both; }
-@keyframes bar-in { from { width: 0; } }
+#app.enter .rf { animation: ring-in .8s .1s var(--ease-out) both; }
+#app.enter .bar i { animation: bar-in .7s .1s var(--ease-out) both; }
+@keyframes bar-in { from { transform: scaleX(0); } }
+.bar i { transform-origin: left center; }
 
-/* the network art gently breathes */
-.hero .net circle { transform-box: fill-box; transform-origin: center; animation: node 4s ease-in-out infinite; }
-.hero .net circle:nth-child(2n) { animation-delay: -1.3s; }
-.hero .net circle:nth-child(3n) { animation-delay: -2.6s; }
-@keyframes node { 50% { transform: scale(1.35); opacity: .65; } }
-.hero .net > circle { animation: ping 3s ease-out infinite; }
-@keyframes ping { 0% { transform: scale(.6); opacity: 1; } 100% { transform: scale(2.2); opacity: 0; } }
+/* the network art: a slow opacity shimmer (no layout, no scaling) */
+.hero .net g circle { animation: node 5s ease-in-out infinite; }
+.hero .net g circle:nth-child(2n) { animation-delay: -1.6s; }
+.hero .net g circle:nth-child(3n) { animation-delay: -3.2s; }
+@keyframes node { 50% { opacity: .45; } }
 
-/* buttons and cards: responsive, tactile */
-.btn, .icon-btn, .opt, .group, .lesson-row, .card, .grid-nav button, .tabbar a, .tabbar button {
-  transition: transform .18s var(--ease-out), box-shadow .2s ease, border-color .15s ease, background-color .15s ease, color .15s ease;
+/* buttons and cards: quick, tactile; only cheap properties transition */
+.btn, .icon-btn, .opt, .group, .lesson-row, .grid-nav button, .tabbar a, .tabbar button {
+  transition: transform .16s var(--ease-out), box-shadow .2s ease, border-color .15s ease;
 }
 .btn:active:not(:disabled), .icon-btn:active, .grid-nav button:active { transform: scale(.96); }
 @media (hover: hover) {
@@ -373,9 +376,9 @@ html { scroll-behavior: smooth; }
 @keyframes glow { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--ok) 55%, transparent); } 100% { box-shadow: 0 0 0 14px transparent; } }
 .qcard.shake { animation: shake .42s cubic-bezier(.36, .07, .19, .97); }
 @keyframes shake { 15% { transform: translateX(-7px); } 35% { transform: translateX(6px); } 55% { transform: translateX(-4px); } 75% { transform: translateX(2px); } }
-.explain.fx { animation: rise .5s .12s var(--ease-out) both; }
-.flash.flip-in { animation: flip .5s var(--ease-out); transform-origin: center; }
-@keyframes flip { from { transform: perspective(1000px) rotateY(-75deg); opacity: .2; } }
+.explain.fx { animation: rise .4s .08s var(--ease-out) both; }
+.flash.flip-in { animation: flip .42s var(--ease-out); transform-origin: center; backface-visibility: hidden; }
+@keyframes flip { from { transform: perspective(1000px) rotateY(-70deg); opacity: .2; } }
 .segs i { transition: background-color .3s ease, box-shadow .3s ease; }
 
 /* confetti (lives on <html>, outside the zoomed body) */
@@ -425,7 +428,7 @@ dialog.sheet[open] .sheet-body { animation: pop .35s var(--ease-spring) both; }
 /* =========================================================
    Mobile: sticky bars, bottom tab bar
    ========================================================= */
-.qbar { position: sticky; top: 0; z-index: 30; backdrop-filter: saturate(1.4) blur(10px); background: color-mix(in srgb, var(--hero) 92%, transparent); }
+.qbar { position: sticky; top: 0; z-index: 30; background: var(--hero); box-shadow: 0 1px 0 rgba(255,255,255,.04), 0 6px 16px rgba(2,6,23,.18); }
 .tabbar { display: none; }
 @media (max-width: 720px) {
   .topbar .nav a, .topbar .nav [data-act="theme"] { display: none; }
@@ -434,7 +437,7 @@ dialog.sheet[open] .sheet-body { animation: pop .35s var(--ease-spring) both; }
   .tabbar {
     display: flex; position: fixed; left: 0; right: 0; bottom: 0; z-index: 40;
     padding: 6px 6px calc(6px + env(safe-area-inset-bottom));
-    background: color-mix(in srgb, var(--surface) 88%, transparent); backdrop-filter: saturate(1.5) blur(14px);
+    background: color-mix(in srgb, var(--surface) 97%, transparent);
     border-top: 1px solid var(--line);
   }
   .tabbar a, .tabbar button { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 0 4px; border-radius: 12px; border: 0; background: transparent; color: var(--muted); text-decoration: none; font-size: 11px; font-weight: 600; }
@@ -456,7 +459,7 @@ dialog.sheet[open] .sheet-body { animation: pop .35s var(--ease-spring) both; }
   .quiz:not(.lesson-layout) .main > .qnav {
     position: sticky; bottom: 0; z-index: 20;
     margin: 0 -16px; padding: 10px 16px calc(10px + env(safe-area-inset-bottom));
-    background: color-mix(in srgb, var(--bg) 86%, transparent); backdrop-filter: saturate(1.4) blur(12px);
+    background: color-mix(in srgb, var(--bg) 97%, transparent);
     border-top: 1px solid var(--line);
   }
   .qbar .wrap { gap: 10px; padding-top: 10px; padding-bottom: 10px; }
@@ -567,3 +570,4 @@ button, a, .opt, summary, label { touch-action: manipulation; -webkit-tap-highli
 .offline-badge { position: fixed; right: 12px; bottom: 12px; z-index: 40; font-size: 12px; padding: 6px 10px; border-radius: 99px; background: var(--amber-soft); color: var(--amber-ink); border: 1px solid var(--line); }
 .toast { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); background: var(--ink); color: var(--surface); padding: 10px 16px; border-radius: 10px; font-size: 14px; z-index: 60; box-shadow: var(--shadow); }
 .empty { text-align: center; padding: 32px 16px; color: var(--muted); }
+

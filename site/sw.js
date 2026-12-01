@@ -1,6 +1,6 @@
 /* Offline support: the app shell and question bank are cached after the first visit.
    Bump VERSION whenever app.js / styles.css / questions.json change. */
-var VERSION = 'v5';
+var VERSION = 'v6';
 var CACHE = 'ccna2r-' + VERSION;
 var SHELL = ['./', 'index.html', 'styles.css?' + VERSION, 'app.js?' + VERSION, 'data/questions.json', 'data/lessons.json', 'manifest.webmanifest', 'icon.svg'];
 
