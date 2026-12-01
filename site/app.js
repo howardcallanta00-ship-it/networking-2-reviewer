@@ -116,7 +116,7 @@
 
   // ---------- display settings (size, theme, motion, haptics) ----------
   var UI_KEY = 'ccna2r:ui';
-  var ui = Object.assign({ size: 'default', theme: 'system', motion: 'auto', haptics: true }, load(UI_KEY, {}) || {});
+  var ui = Object.assign({ size: 'default', theme: 'system', tone: 'standard', motion: 'auto', haptics: true }, load(UI_KEY, {}) || {});
   if (!load(UI_KEY, null)) { try { var oldTheme = localStorage.getItem('ccna2r:theme'); if (oldTheme === 'dark' || oldTheme === 'light') ui.theme = oldTheme; } catch (e) {} }
   function motionOn() {
     if (ui.motion === 'reduced') return false;
@@ -126,13 +126,14 @@
   function applyUI() {
     var r = document.documentElement;
     r.setAttribute('data-size', ui.size);
+    if (ui.tone && ui.tone !== 'standard') r.setAttribute('data-tone', ui.tone); else r.removeAttribute('data-tone');
     if (ui.theme === 'system') r.removeAttribute('data-theme'); else r.setAttribute('data-theme', ui.theme);
     r.setAttribute('data-motion', motionOn() ? 'full' : 'reduced');
     var dark = ui.theme === 'dark' || (ui.theme === 'system' && window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches);
     var mt = document.querySelector('meta[name="theme-color"]'); if (mt) mt.setAttribute('content', dark ? '#050B1A' : '#0B1B3A');
     save(UI_KEY, ui);
   }
-  function buzz(pattern) { if (ui.haptics && navigator.vibrate) { try { navigator.vibrate(pattern); } catch (e) {} } }
+  function buzz(pattern) { if (ui.haptics && navigator.vibrate && (!navigator.userActivation || navigator.userActivation.hasBeenActive)) { try { navigator.vibrate(pattern); } catch (e) {} } }
   applyUI();
 
   // One-shot effects for the next render only (so re-renders don't replay them).
@@ -193,9 +194,13 @@
       '<div class="sheet-head"><h2 id="set-title">Display</h2><button class="icon-btn" value="close" aria-label="Close settings">' + icon('x') + '</button></div>' +
       seg('size', 'Interface size', [['compact', '<span style="font-size:12px">Aa</span> Compact'], ['default', '<span style="font-size:14px">Aa</span> Default'], ['large', '<span style="font-size:16px">Aa</span> Large']]) +
       seg('theme', 'Theme', [['system', 'System'], ['light', 'Light'], ['dark', 'Dark']]) +
+      seg('tone', 'Color tone — easier on the eyes', [
+        ['standard', '<span class="tone-dots"><i style="background:#2563EB"></i><i style="background:#F4F6FB"></i></span>Standard'],
+        ['soft', '<span class="tone-dots"><i style="background:#4B6DAE"></i><i style="background:#ECEEF1"></i></span>Soft'],
+        ['warm', '<span class="tone-dots"><i style="background:#9A6332"></i><i style="background:#F3EBDD"></i></span>Warm']]) +
       seg('motion', 'Animations', [['auto', 'Auto'], ['full', 'Full'], ['reduced', 'Reduced']]) +
       seg('haptics', 'Vibration on answers (phones)', [['true', 'On'], ['false', 'Off']]) +
-      '<p class="hint" style="margin:0">Saved on this device. "Auto" animations follow your system\'s reduce-motion setting.</p>' +
+      '<p class="hint" style="margin:0"><strong>Soft</strong> lowers contrast and mutes the colours. <strong>Warm</strong> uses paper-like tones with less blue light, which is nicer at night. Both work with Light and Dark. Saved on this device.</p>' +
       '<button class="btn primary big" value="close" style="width:100%">Done</button></form>';
     // Lives outside <body> so the interface-size zoom doesn't shift or shrink the sheet itself.
     document.documentElement.appendChild(d);
@@ -347,18 +352,13 @@
     var viewKey = route + '|' + (qi == null ? '' : qi);
     var sameView = viewKey === lastViewKey;
     var routeChanged = route !== lastRoute;
-    // Moving between questions in a session: slide just the question, in the direction moved.
-    var swap = !sameView && !routeChanged && qi != null && lastQi != null ? (qi > lastQi ? 'next' : 'prev') : null;
+    var swap = null;
     var fk = sameView ? focusKey() : null;
     var y = window.scrollY;
     var firstRender = lastViewKey === null;
     lastViewKey = viewKey; lastRoute = route; lastQi = qi;
-    var update = function () { renderNow(h, app, sameView, fk, y, firstRender, swap); };
-    // A quick crossfade between different pages, where the browser supports it.
-    if (routeChanged && !firstRender && motionOn() && document.startViewTransition && !document.hidden) {
-      try { document.startViewTransition(update); return; } catch (e) { /* fall through */ }
-    }
-    update();
+    // Pages swap instantly: no page or question transition animations.
+    renderNow(h, app, sameView, fk, y, firstRender, swap);
   }
   var lastRoute = null, lastQi = null;
   // Instant scroll, regardless of any smooth-scroll setting, so a page change never animates the scroll.
@@ -379,8 +379,6 @@
     if (tab) app.insertAdjacentHTML('beforeend', tabbar(tab));
     // Entrance animations only when the page itself changed, never on in-page re-renders.
     app.classList.toggle('enter', !sameView && !swap);
-    app.classList.toggle('swap-next', swap === 'next');
-    app.classList.toggle('swap-prev', swap === 'prev');
     FX = {};
     bind();
     if (!sameView) {
@@ -1080,8 +1078,7 @@
         var dark = document.documentElement.getAttribute('data-theme') === 'dark' ||
           (!document.documentElement.getAttribute('data-theme') && matchMedia('(prefers-color-scheme: dark)').matches);
         ui.theme = dark ? 'light' : 'dark';
-        var swap = function () { applyUI(); render(); };
-        if (motionOn() && document.startViewTransition) document.startViewTransition(swap); else swap();
+        applyUI(); render();
         break;
       }
       case 'settings': openSettings(); break;

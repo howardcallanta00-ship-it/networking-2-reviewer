@@ -14,8 +14,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet">
-  <!-- The ?v6 suffix must match VERSION in sw.js; bump both when the files change. -->
-  <link rel="stylesheet" href="styles.css?v6">
+  <!-- The ?v7 suffix must match VERSION in sw.js; bump both when the files change. -->
+  <link rel="stylesheet" href="styles.css?v7">
   <link rel="preload" href="data/questions.json" as="fetch" crossorigin>
   <script>
     // Apply saved display settings before first paint (no flash of the wrong theme or size).
@@ -24,6 +24,7 @@
       var th = u ? u.theme : localStorage.getItem('ccna2r:theme');
       if (th === 'dark' || th === 'light') r.setAttribute('data-theme', th);
       if (u && u.size) r.setAttribute('data-size', u.size);
+      if (u && u.tone && u.tone !== 'standard') r.setAttribute('data-tone', u.tone);
       var reduce = u && u.motion === 'reduced' || (!(u && u.motion === 'full') && window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
       r.setAttribute('data-motion', reduce ? 'reduced' : 'full');
     } catch (e) {}
@@ -32,7 +33,7 @@
 <body>
   <div id="app"><div class="skel" aria-busy="true" aria-label="Loading questions"><div class="skel-hero"><i style="width:40%"></i><i style="width:70%;height:34px"></i><i style="width:55%"></i></div><div class="wrap skel-body"><i></i><i></i><i></i></div></div></div>
   <noscript><p class="empty">This reviewer needs JavaScript turned on.</p></noscript>
-  <script src="app.js?v6"></script>
+  <script src="app.js?v7"></script>
   <script>
     if ('serviceWorker' in navigator && location.protocol === 'https:') {
       window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () {}); });

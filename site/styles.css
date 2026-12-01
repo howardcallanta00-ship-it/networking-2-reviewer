@@ -310,32 +310,10 @@ html[data-size="large"] body { zoom: 1.1; }
    (opacity + transform), short durations, a single shared easing. */
 :root { --ease-out: cubic-bezier(.22, 1, .36, 1); --ease-spring: cubic-bezier(.34, 1.4, .64, 1); }
 
-/* Page-to-page: a plain, quick crossfade of the content. Nothing slides,
-   so nothing can stutter; the tab bar is kept out of the snapshot. */
-::view-transition-old(root) { animation: vt-out .14s ease-out both; }
-::view-transition-new(root) { animation: vt-in .22s ease-out both; }
-@keyframes vt-out { to { opacity: 0; } }
-@keyframes vt-in { from { opacity: 0; } }
-.tabbar { view-transition-name: tabbar; }
-::view-transition-old(tabbar), ::view-transition-new(tabbar) { animation: none; }
-::view-transition-group(tabbar) { animation: none; }
-
-/* Entrance on a new page: a few big blocks rise 8px, lightly staggered. */
+/* No page or question transitions: pages swap instantly.
+   Only design feedback animates (button presses, answer feedback, rings, confetti). */
 @keyframes rise { from { opacity: 0; transform: translate3d(0, 8px, 0); } }
 @keyframes fade { from { opacity: 0; } }
-#app.enter .hero-copy, #app.enter .goal-card, #app.enter main > *, #app.enter .quiz .main > *, #app.enter .quiz > aside {
-  animation: rise .38s var(--ease-out) both;
-}
-#app.enter .goal-card, #app.enter main > :nth-child(2), #app.enter .quiz .main > :nth-child(2), #app.enter .quiz > aside { animation-delay: .04s; }
-#app.enter main > :nth-child(3), #app.enter .quiz .main > :nth-child(3) { animation-delay: .08s; }
-#app.enter main > :nth-child(n+4) { animation-delay: .12s; }
-
-/* Next / previous question: only the question area slides, in the direction you moved. */
-@keyframes q-next { from { opacity: 0; transform: translate3d(24px, 0, 0); } }
-@keyframes q-prev { from { opacity: 0; transform: translate3d(-24px, 0, 0); } }
-#app.swap-next .quiz .main > :not(.qnav) { animation: q-next .3s var(--ease-out) both; }
-#app.swap-prev .quiz .main > :not(.qnav) { animation: q-prev .3s var(--ease-out) both; }
-#app.swap-next .quiz .main > :nth-child(2), #app.swap-prev .quiz .main > :nth-child(2) { animation-delay: .03s; }
 
 /* rings and bars fill in once, after the page has settled */
 @keyframes ring-in { from { stroke-dasharray: 0 var(--c, 999); } }
@@ -488,7 +466,6 @@ dialog.sheet[open] .sheet-body { animation: pop .35s var(--ease-spring) both; }
 html[data-motion="reduced"] *, html[data-motion="reduced"] *::before, html[data-motion="reduced"] *::after {
   animation: none !important; transition: none !important; scroll-behavior: auto !important;
 }
-html[data-motion="reduced"]::view-transition-old(root), html[data-motion="reduced"]::view-transition-new(root) { animation: none !important; }
 
 /* --- lessons --- */
 .learn-card { display: flex; flex-wrap: wrap; gap: 16px; align-items: center; justify-content: space-between; }
@@ -571,3 +548,94 @@ button, a, .opt, summary, label { touch-action: manipulation; -webkit-tap-highli
 .toast { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); background: var(--ink); color: var(--surface); padding: 10px 16px; border-radius: 10px; font-size: 14px; z-index: 60; box-shadow: var(--shadow); }
 .empty { text-align: center; padding: 32px 16px; color: var(--muted); }
 
+
+/* =========================================================
+   Color tones — easier on the eyes
+   soft: lower contrast, muted accents, no pure white or near-black
+   warm: paper/sepia tones with less blue light (good at night)
+   Each tone has a light and a dark variant; dark applies with the
+   Dark theme, or with System when the device is in dark mode.
+   ========================================================= */
+html[data-tone="soft"] {
+  --bg: #ECEEF1; --surface: #F6F7F8; --surface-2: #E9ECEF; --line: #D8DCE2; --line-strong: #C3C9D1;
+  --ink: #2B3240; --ink-2: #444C5A; --muted: #5C6573;
+  --brand: #4B6DAE; --brand-ink: #3D5A92; --brand-soft: #DCE4F1;
+  --hero: #2A3550; --hero-2: #34405D; --hero-line: #46547A; --hero-ink: #E4E8EF; --hero-muted: #AEB7C6;
+  --amber: #D2A04A; --amber-ink: #85611F; --amber-soft: #F1E6CE;
+  --ok: #458B63; --ok-ink: #2F6649; --ok-soft: #D8EADF; --ok-bg: #E8F2EC;
+  --bad: #C0784A; --bad-ink: #87522F; --bad-soft: #F0E0D4; --bad-bg: #F6ECE5;
+  --code-bg: #2C3548; --code-ink: #D9DEE7; --code-prompt: #A9BCE0; --code-comment: #98A2B3;
+  --shadow: 0 1px 2px rgba(30, 40, 60, .05), 0 4px 14px rgba(30, 40, 60, .04);
+}
+html[data-tone="warm"] {
+  --bg: #F3EBDD; --surface: #FAF5EB; --surface-2: #EFE6D4; --line: #E0D3BC; --line-strong: #CDBD9F;
+  --ink: #3A3127; --ink-2: #554A3C; --muted: #6E6252;
+  --brand: #9A6332; --brand-ink: #7A4C24; --brand-soft: #EEDCC3;
+  --hero: #3A3127; --hero-2: #4A3F32; --hero-line: #66563F; --hero-ink: #F1E8D8; --hero-muted: #C7B89E;
+  --amber: #C98F3A; --amber-ink: #7E5A1E; --amber-soft: #F1E2C4;
+  --ok: #5B8748; --ok-ink: #3F6330; --ok-soft: #DDE8D0; --ok-bg: #ECF1E2;
+  --bad: #B9653B; --bad-ink: #84452A; --bad-soft: #F0DCCB; --bad-bg: #F6E9DE;
+  --code-bg: #352C22; --code-ink: #EDE3D1; --code-prompt: #E2B98A; --code-comment: #A8987E;
+  --shadow: 0 1px 2px rgba(70, 50, 20, .06), 0 4px 14px rgba(70, 50, 20, .05);
+}
+html[data-tone="soft"][data-theme="dark"] {
+  --bg: #1B1F27; --surface: #232833; --surface-2: #29303B; --line: #343C49; --line-strong: #434C5B;
+  --ink: #D7DBE1; --ink-2: #B8BFC9; --muted: #8E97A4;
+  --brand: #6E8DC7; --brand-ink: #A8BADC; --brand-soft: #2D3A53;
+  --hero: #161A22; --hero-2: #20262F; --hero-line: #343F55; --hero-ink: #D7DBE1; --hero-muted: #8E97A4;
+  --amber: #C9A05A; --amber-ink: #DFC28A; --amber-soft: #3A3122;
+  --ok: #5E9F78; --ok-ink: #A5CDB4; --ok-soft: #273F31; --ok-bg: #1F2C25;
+  --bad: #C4855F; --bad-ink: #DFB596; --bad-soft: #42301F; --bad-bg: #2B231D;
+  --code-bg: #151920; --code-ink: #CDD3DC; --code-prompt: #9EB2D8; --code-comment: #7D8694;
+  --shadow: 0 1px 2px rgba(0, 0, 0, .3), 0 4px 14px rgba(0, 0, 0, .18);
+}
+html[data-tone="warm"][data-theme="dark"] {
+  --bg: #1E1A15; --surface: #27221B; --surface-2: #2E281F; --line: #3C342A; --line-strong: #4C4236;
+  --ink: #E5DBC8; --ink-2: #CDC1AC; --muted: #A1957F;
+  --brand: #C38F57; --brand-ink: #E4BE8E; --brand-soft: #3C2E1F;
+  --hero: #17130F; --hero-2: #231D16; --hero-line: #45392A; --hero-ink: #E5DBC8; --hero-muted: #A1957F;
+  --amber: #CF9C4E; --amber-ink: #E6C688; --amber-soft: #3A2E1C;
+  --ok: #7FA160; --ok-ink: #BED3A6; --ok-soft: #2C3622; --ok-bg: #22291B;
+  --bad: #C98157; --bad-ink: #E4B694; --bad-soft: #432E1F; --bad-bg: #2D2219;
+  --code-bg: #14110D; --code-ink: #E5DBC8; --code-prompt: #E4BE8E; --code-comment: #8F846F;
+  --shadow: 0 1px 2px rgba(0, 0, 0, .35), 0 4px 14px rgba(0, 0, 0, .2);
+}
+@media (prefers-color-scheme: dark) {
+  html[data-tone="soft"]:not([data-theme="light"]) {
+    --bg: #1B1F27; --surface: #232833; --surface-2: #29303B; --line: #343C49; --line-strong: #434C5B;
+    --ink: #D7DBE1; --ink-2: #B8BFC9; --muted: #8E97A4;
+    --brand: #6E8DC7; --brand-ink: #A8BADC; --brand-soft: #2D3A53;
+    --hero: #161A22; --hero-2: #20262F; --hero-line: #343F55; --hero-ink: #D7DBE1; --hero-muted: #8E97A4;
+    --amber: #C9A05A; --amber-ink: #DFC28A; --amber-soft: #3A3122;
+    --ok: #5E9F78; --ok-ink: #A5CDB4; --ok-soft: #273F31; --ok-bg: #1F2C25;
+    --bad: #C4855F; --bad-ink: #DFB596; --bad-soft: #42301F; --bad-bg: #2B231D;
+    --code-bg: #151920; --code-ink: #CDD3DC; --code-prompt: #9EB2D8; --code-comment: #7D8694;
+    --shadow: 0 1px 2px rgba(0, 0, 0, .3), 0 4px 14px rgba(0, 0, 0, .18);
+  }
+  html[data-tone="warm"]:not([data-theme="light"]) {
+    --bg: #1E1A15; --surface: #27221B; --surface-2: #2E281F; --line: #3C342A; --line-strong: #4C4236;
+    --ink: #E5DBC8; --ink-2: #CDC1AC; --muted: #A1957F;
+    --brand: #C38F57; --brand-ink: #E4BE8E; --brand-soft: #3C2E1F;
+    --hero: #17130F; --hero-2: #231D16; --hero-line: #45392A; --hero-ink: #E5DBC8; --hero-muted: #A1957F;
+    --amber: #CF9C4E; --amber-ink: #E6C688; --amber-soft: #3A2E1C;
+    --ok: #7FA160; --ok-ink: #BED3A6; --ok-soft: #2C3622; --ok-bg: #22291B;
+    --bad: #C98157; --bad-ink: #E4B694; --bad-soft: #432E1F; --bad-bg: #2D2219;
+    --code-bg: #14110D; --code-ink: #E5DBC8; --code-prompt: #E4BE8E; --code-comment: #8F846F;
+    --shadow: 0 1px 2px rgba(0, 0, 0, .35), 0 4px 14px rgba(0, 0, 0, .2);
+  }
+}
+/* the hero, quiz bar and goal card use the tone's own colors instead of the fixed navy */
+html[data-tone] .hero, html[data-tone] .qbar { color: var(--hero-ink); }
+html[data-tone="soft"] .hero .net g path, html[data-tone="warm"] .hero .net g path { stroke: var(--hero-line); }
+html[data-tone="soft"] .hero .net g circle, html[data-tone="warm"] .hero .net g circle { fill: var(--brand); }
+html[data-tone="soft"] .hero p, html[data-tone="warm"] .hero p,
+html[data-tone="soft"] .goal-card div, html[data-tone="warm"] .goal-card div { color: var(--hero-ink) !important; }
+html[data-tone="soft"] .hero .btn:not(.primary), html[data-tone="warm"] .hero .btn:not(.primary) { background: var(--hero-2); border-color: var(--hero-line); }
+html[data-tone="soft"] .nav a[aria-current="page"], html[data-tone="warm"] .nav a[aria-current="page"] { background: var(--hero-line); }
+html[data-tone="soft"] .btn.primary, html[data-tone="warm"] .btn.primary { color: #FFFDF8; }
+/* group accent colours are toned down a little too */
+html[data-tone="soft"] .gring svg, html[data-tone="soft"] .range, html[data-tone="soft"] .lr-num,
+html[data-tone="warm"] .gring svg, html[data-tone="warm"] .range, html[data-tone="warm"] .lr-num { filter: saturate(.7); }
+/* tone swatches in the settings sheet */
+.tone-dots { display: inline-flex; gap: 3px; }
+.tone-dots i { width: 9px; height: 9px; border-radius: 50%; display: inline-block; border: 1px solid rgba(0,0,0,.12); }
