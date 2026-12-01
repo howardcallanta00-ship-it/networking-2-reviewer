@@ -76,7 +76,8 @@
       bulb: '<path d="M9 18h6M10 22h4M12 2a7 7 0 0 0-4 12.7V16h8v-1.3A7 7 0 0 0 12 2z"/>',
       moon: '<path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/>',
       sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
-      clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'
+      clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+      book: '<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5v14z"/><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"/>'
     }[name];
     return '<svg aria-hidden="true" width="' + size + '" height="' + size + '" viewBox="0 0 24 24" fill="none" stroke="' + color + '" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">' + p + '</svg>';
   }
@@ -105,6 +106,7 @@
   store.flags = store.flags || {};    // id -> true
   store.missed = store.missed || {};  // id -> correct answers since last miss
   store.days = store.days || {};      // yyyy-mm-dd -> answered count
+  store.read = store.read || {};      // module number -> true when the lesson was finished
   store.prefs = Object.assign({ groups: ['m1-4'], shuffleOpts: true, shuffleQs: true, count: '20', timer: '60', goal: 20 }, store.prefs || {});
   function persist() { save(KEY, store); }
 
@@ -247,6 +249,11 @@
     if (h.indexOf('#/q') === 0 && S) app.innerHTML = viewQuiz();
     else if (h.indexOf('#/results') === 0 && S) app.innerHTML = viewResults();
     else if (h.indexOf('#/browse') === 0) app.innerHTML = viewBrowse();
+    else if (h.indexOf('#/learn') === 0) {
+      if (!LESSONS) { app.innerHTML = '<p class="empty">Loading lessons…</p>'; loadLessons().then(render); return; }
+      var lm = h.match(/^#\/learn\/(\d+)/);
+      app.innerHTML = lm ? viewLesson(Number(lm[1])) : viewLearn();
+    }
     else if (h.indexOf('#/progress') === 0) app.innerHTML = viewProgress();
     else app.innerHTML = viewHome();
     bind();
@@ -272,7 +279,7 @@
     function link(href, label, key) { return '<a href="' + href + '"' + (active === key ? ' aria-current="page"' : '') + '>' + label + '</a>'; }
     return '<header class="wrap topbar">' +
       '<a class="brand" href="#/"><span class="logo">C2</span><span><b>CCNA 2 Reviewer</b><small>Switching, Routing &amp; Wireless Essentials v7</small></span></a>' +
-      '<nav class="nav" aria-label="Main">' + link('#/', 'Home', 'home') + link('#/browse', 'Browse', 'browse') + link('#/progress', 'Progress', 'progress') +
+      '<nav class="nav" aria-label="Main">' + link('#/', 'Home', 'home') + link('#/learn', 'Learn', 'learn') + link('#/browse', 'Browse', 'browse') + link('#/progress', 'Progress', 'progress') +
       '<button class="icon-btn" data-act="theme" aria-label="Switch to ' + (dark ? 'light' : 'dark') + ' theme">' + icon(dark ? 'sun' : 'moon') + '</button></nav></header>';
   }
   function netArt() {
@@ -361,6 +368,7 @@
       '<div class="groups">' + groups +
       '<div class="group-all"><b>All modules — final review</b><span class="muted" style="font-size:13px">Every group mixed together.</span>' +
       '<button class="btn" style="align-self:flex-start;margin-top:4px" data-act="allgroups">' + (sel.length === DATA.groups.length ? 'Clear selection' : 'Select all') + '</button></div></div></section>' +
+      learnCard() +
       '<section class="row">' +
       '<div class="card"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:12px"><h3 style="margin:0">Review missed</h3>' +
       '<span class="chip" style="background:var(--bad-soft);color:var(--bad-ink)">' + missedN + ' to retry</span></div>' + weakHtml +
@@ -407,6 +415,8 @@
     if (q.extra && q.extra.length) h += q.extra.map(blockHtml).join('');
     if (q.original) h += '<details class="orig"><summary>Show original explanation</summary><p>' + esc(q.original) + '</p></details>';
     else h += '<p class="hint" style="margin:0">The source page had no explanation for this question.</p>';
+    var lm = moduleOf(q);
+    if (lm && MODULES[lm]) h += '<a class="lesson-link" href="#/learn/' + lm + '">' + icon('book', 16) + '<span>Still fuzzy? Read the <strong>Module ' + lm + ' · ' + esc(MODULES[lm]) + '</strong> lesson</span>' + icon('next', 16) + '</a>';
     h += '<span class="source-line">Source: <a href="' + esc(q.source) + '" target="_blank" rel="noopener">ITExamAnswers.net — CCNA 2 v7 ' + esc(groupOf(q).range) + ' exam answers</a>, question ' + q.num + (q.topic ? ' · Topic ' + esc(q.topic) : '') + '</span>';
     return h + '</section>';
   }
@@ -636,6 +646,100 @@
   }
 
   // ---------- PROGRESS ----------
+  // ---------- LESSONS ----------
+  var LESSONS = null, LESSON_INTRO = null, lessonsLoading = null;
+  function loadLessons() {
+    if (!lessonsLoading) {
+      lessonsLoading = fetch('data/lessons.json').then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+        .then(function (d) { LESSONS = d.lessons; LESSON_INTRO = d.intro; })
+        .catch(function () { lessonsLoading = null; LESSONS = []; toast('Couldn\'t load the lessons. Check your connection.'); });
+    }
+    return lessonsLoading;
+  }
+  function groupForModule(m) {
+    var map = { 'm1-4': [1, 4], 'm5-6': [5, 6], 'm7-9': [7, 9], 'm10-13': [10, 13], 'm14-16': [14, 16] };
+    for (var g in map) if (m >= map[g][0] && m <= map[g][1]) return g;
+    return 'm1-4';
+  }
+  function moduleQuestionCount(m) { return DATA.questions.filter(function (q) { return moduleOf(q) === m; }).length; }
+  function nextLesson() {
+    for (var m = 1; m <= 16; m++) if (!store.read[m]) return m;
+    return null;
+  }
+  function learnCard() {
+    var n = Object.keys(store.read).length, next = nextLesson();
+    return '<section class="card learn-card"><div class="lc-copy"><span class="chip" style="background:var(--brand-soft);color:var(--brand-ink)">' + icon('book', 14) + ' LESSONS</span>' +
+      '<h3 style="margin:8px 0 4px;font-family:var(--display);font-size:19px">' + (next ? 'Learn it first, then practise' : 'All 16 lessons done') + '</h3>' +
+      '<p class="muted" style="margin:0;font-size:14px">Short, exam-focused lessons with memory hooks and the traps to watch for. ' + n + ' of 16 read.</p>' +
+      '<div class="bar" style="margin-top:10px;max-width:360px"><i style="width:' + pct(n, 16) + '%;background:var(--brand)"></i></div></div>' +
+      '<div class="lc-actions">' + (next ? '<a class="btn primary" href="#/learn/' + next + '">Module ' + next + ': ' + esc(MODULES[next]) + '</a>' : '') +
+      '<a class="btn" href="#/learn">All lessons</a></div></section>';
+  }
+
+  function lessonBlock(b) {
+    if (b.h) return '<h2 class="l-h">' + inline(b.h) + '</h2>';
+    if (b.p) return '<p class="l-p">' + inline(b.p) + '</p>';
+    if (b.ul) return '<ul class="l-ul">' + b.ul.map(function (x) { return '<li>' + inline(x) + '</li>'; }).join('') + '</ul>';
+    if (b.steps) return '<ol class="l-steps">' + b.steps.map(function (x) { return '<li>' + inline(x) + '</li>'; }).join('') + '</ol>';
+    if (b.code) return '<figure class="l-code">' + codeBlock(b.code) + (b.cap ? '<figcaption>' + inline(b.cap) + '</figcaption>' : '') + '</figure>';
+    if (b.table) {
+      var head = b.table[0], rows = b.table.slice(1);
+      return '<div class="l-table"><table><thead><tr>' + head.map(function (c) { return '<th scope="col">' + inline(c) + '</th>'; }).join('') + '</tr></thead><tbody>' +
+        rows.map(function (r) { return '<tr>' + r.map(function (c, i) { return i === 0 ? '<th scope="row">' + inline(c) + '</th>' : '<td>' + inline(c) + '</td>'; }).join('') + '</tr>'; }).join('') +
+        '</tbody></table></div>';
+    }
+    if (b.hook) return '<aside class="l-hook"><span class="l-tag">' + icon('bulb', 15) + 'Memory hook</span><p>' + inline(b.hook) + '</p></aside>';
+    if (b.trap) return '<aside class="l-trap"><span class="l-tag">' + icon('alert', 15) + 'Exam trap</span><p>' + inline(b.trap) + '</p></aside>';
+    return '';
+  }
+
+  function viewLearn() {
+    var n = Object.keys(store.read).length;
+    var cards = DATA.groups.map(function (g) {
+      var gs = GROUP_STYLE[g.id];
+      var items = LESSONS.filter(function (l) { return groupForModule(l.m) === g.id; }).map(function (l) {
+        var done = !!store.read[l.m], ms = moduleStats()[l.m], acc = ms ? pct(ms.c, ms.a) + '% correct' : 'not practised yet';
+        return '<a class="lesson-row' + (done ? ' done' : '') + '" href="#/learn/' + l.m + '" style="--gc:' + gs.color + '">' +
+          '<span class="lr-num">' + (done ? icon('check', 16, '#fff') : l.m) + '</span>' +
+          '<span class="lr-body"><b>' + esc(l.title) + '</b><small>' + l.time + ' min read · ' + moduleQuestionCount(l.m) + ' questions · ' + acc + '</small></span>' +
+          icon('next', 16) + '</a>';
+      }).join('');
+      return '<section class="card lesson-group" style="--gc:' + gs.color + '"><div class="sec-head" style="margin-bottom:10px"><h2 class="sec" style="font-size:18px">' + esc(g.range) + ' · ' + esc(g.name) + '</h2></div>' + items + '</section>';
+    }).join('');
+    var intro = LESSON_INTRO ? '<section class="card"><h3>' + esc(LESSON_INTRO.title) + '</h3>' + LESSON_INTRO.blocks.map(lessonBlock).join('') + '</section>' : '';
+    return '<div class="hero">' + netArt() + header('learn') + '<section class="wrap hero-body" style="padding-bottom:28px"><div class="hero-copy"><h1>Learn the concepts</h1>' +
+      '<p>16 short lessons, one per module. Read one, then practise that module straight away while it\'s fresh. ' + n + ' of 16 read.</p>' +
+      (nextLesson() ? '<div class="actions"><a class="btn primary big" href="#/learn/' + nextLesson() + '">' + icon('play', 16, '#fff') + (n ? 'Continue' : 'Start') + ' with Module ' + nextLesson() + '</a></div>' : '') +
+      '</div></section></div><main class="wrap">' + intro + cards + '</main>' + footer();
+  }
+
+  function viewLesson(m) {
+    var l = LESSONS.filter(function (x) { return x.m === m; })[0];
+    if (!l) return viewLearn();
+    var gs = GROUP_STYLE[groupForModule(m)], done = !!store.read[m];
+    var prev = m > 1 ? m - 1 : null, nxt = m < 16 ? m + 1 : null;
+    var ms = moduleStats()[m], qn = moduleQuestionCount(m);
+    var toc = l.blocks.filter(function (b) { return b.h; }).map(function (b, i) { return '<li><a href="#/learn/' + m + '" data-act="toc" data-i="' + i + '">' + inline(b.h) + '</a></li>'; }).join('');
+    var body = l.blocks.map(lessonBlock).join('');
+    return '<div class="qbar"><div class="wrap"><a class="icon-btn" href="#/learn" aria-label="All lessons">' + icon('back') + '</a>' +
+      '<div class="title"><b>Module ' + m + ' · ' + esc(l.title) + '</b><small>' + l.time + ' min read · ' + qn + ' practice questions</small></div>' +
+      '<div class="pills">' + (done ? '<span class="pill score">' + icon('check', 14, '#BBF7D0') + 'Read</span>' : '') + '</div></div></div>' +
+      '<main class="wrap"><div class="quiz"><div class="main">' +
+      '<article class="lesson" style="--gc:' + gs.color + '">' +
+      '<span class="chip" style="align-self:flex-start;color:' + gs.color + ';background:color-mix(in srgb,' + gs.color + ' 14%, transparent)">MODULE ' + m + '</span>' +
+      '<h1 class="l-title">' + esc(l.title) + '</h1>' +
+      '<div class="l-idea"><span class="l-tag">Big idea</span><p>' + inline(l.idea) + '</p></div>' + body +
+      '<section class="l-recap"><h2 class="l-h" style="margin-top:0">Recap: the 30-second version</h2><ul class="l-ul">' + l.recap.map(function (r) { return '<li>' + inline(r) + '</li>'; }).join('') + '</ul></section>' +
+      '</article>' +
+      '<div class="card l-next"><div><b style="font-size:16px">Lock it in now</b><p class="muted" style="margin:4px 0 0;font-size:14px">Answering questions straight after reading is the fastest way to remember. ' +
+      (ms ? 'Your accuracy on this module so far: <strong style="color:var(--ink)">' + pct(ms.c, ms.a) + '%</strong>.' : '') + '</p></div>' +
+      '<div class="l-next-actions"><button class="btn primary big" data-act="practice-module" data-m="' + m + '"' + (qn ? '' : ' disabled') + '>' + icon('play', 16, '#fff') + 'Practice Module ' + m + ' (' + qn + ')</button>' +
+      '<button class="btn big" data-act="mark-read" data-m="' + m + '" aria-pressed="' + done + '">' + (done ? icon('check', 16) + 'Marked as read' : 'Mark as read') + '</button></div></div>' +
+      '<div class="qnav">' + (prev ? '<a class="btn big" href="#/learn/' + prev + '">' + icon('back', 16) + 'Module ' + prev + '</a>' : '<span></span>') +
+      (nxt ? '<a class="btn big" href="#/learn/' + nxt + '">Module ' + nxt + ': ' + esc(MODULES[nxt]) + icon('next', 16) + '</a>' : '<a class="btn big" href="#/learn">All lessons</a>') + '</div>' +
+      '</div><aside><div class="card l-toc"><h3 style="font-family:var(--display)">In this lesson</h3><ol>' + toc + '</ol></div></aside></div></main>' + footer();
+  }
+
   function viewProgress() {
     var t = totals(), ms = moduleStats();
     var rows = Object.keys(MODULES).map(function (m) {
@@ -781,6 +885,17 @@
       $('#bonly').addEventListener('change', function (e) { browseState.only = e.target.value; browseState.limit = 60; fillBrowse(); });
       if (browseState.q) { bs.focus({ preventScroll: true }); }
     }
+    // Lessons: reaching the recap counts as having read it.
+    var recap = $('.l-recap'), lmm = (location.hash.match(/^#\/learn\/(\d+)/) || [])[1];
+    if (recap && lmm && !store.read[lmm] && 'IntersectionObserver' in window) {
+      var io = new IntersectionObserver(function (ents) {
+        if (ents.some(function (e) { return e.isIntersecting; })) {
+          io.disconnect(); store.read[lmm] = true; persist();
+          var mr = $('[data-act="mark-read"]'); if (mr) { mr.setAttribute('aria-pressed', 'true'); mr.innerHTML = icon('check', 16) + 'Marked as read'; }
+        }
+      }, { threshold: 0.6 });
+      io.observe(recap);
+    }
     // Flashcards: swipe left = next, swipe right = previous.
     var fc = $('.flash');
     if (fc) {
@@ -806,6 +921,22 @@
         render(); break;
       }
       case 'start': buildSession(el.getAttribute('data-mode')); break;
+      case 'practice-module': {
+        var mm = Number(el.getAttribute('data-m'));
+        var ids = DATA.questions.filter(function (q) { return moduleOf(q) === mm; }).map(function (q) { return q.id; });
+        if (store.prefs.shuffleQs) ids = shuffle(ids);
+        buildSession('practice', { ids: ids, label: 'Practice · Module ' + mm + ' ' + MODULES[mm] }); break;
+      }
+      case 'toc': {
+        var hs = $all('.lesson .l-h'), t = hs[Number(el.getAttribute('data-i'))];
+        if (t) t.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        break;
+      }
+      case 'mark-read': {
+        var rm = el.getAttribute('data-m');
+        if (store.read[rm]) delete store.read[rm]; else store.read[rm] = true;
+        persist(); render(); break;
+      }
       case 'resume': go('#/q'); break;
       case 'missed': buildSession('missed', { ids: shuffle(Object.keys(store.missed).filter(function (id) { return BY_ID[id]; })), label: 'Review missed' }); break;
       case 'allgroups':

@@ -11,6 +11,7 @@ An unofficial study tool for **CCNA 2 v7 – Switching, Routing and Wireless Ess
 - **Flashcards**: flip the card, then mark it "knew it" or "missed it".
 - **Review missed**: questions you got wrong come back until you answer them right twice.
 - **Browse**: search every question with its answer.
+- **Learn**: 16 short lessons, one per module, with memory hooks, exam traps and commands, plus a button to practise that module straight after reading.
 - **Progress**: daily goal, streak, milestones, accuracy per module, and export/import.
 - **Keyboard shortcuts**: `1`–`6` pick an option, `Enter` checks or moves to the next question, `←` `→` navigate, `E` shows or hides the explanation, `F` flags the question.
 - Light and dark themes. Works on phones.

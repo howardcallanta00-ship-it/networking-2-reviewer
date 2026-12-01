@@ -1,0 +1,364 @@
+{
+"intro": {
+  "title": "How to use these lessons",
+  "blocks": [
+    {"p": "Each lesson is a **5–8 minute read** that covers what the exam actually asks. Read one, then press **Practice this module** while it's fresh. Retrieving it straight after reading is what makes it stick."},
+    {"ul": [
+      "**Big idea**: the one sentence to remember if you forget everything else.",
+      "**Memory hook**: a trick for the lists and orders the exam loves.",
+      "**Exam trap**: the wrong answer that looks right.",
+      "**Commands**: one per line, exactly as you'd type them."
+    ]},
+    {"p": "**Exam technique for every question:** read the last line first (what is it really asking?), count how many answers it wants, cross out the answers that are true but answer a *different* question, and when two look right, prefer the Cisco default or best-practice one."}
+  ]
+},
+"lessons": [
+{
+ "m": 1, "title": "Basic Device Configuration", "time": 7,
+ "idea": "A switch boots in a fixed order, gets managed through a virtual interface (SVI), and should only be reached remotely over SSH.",
+ "blocks": [
+  {"h": "How a switch boots"},
+  {"steps": ["**POST**: the power-on self-test checks the CPU, DRAM and flash.", "**Boot loader** software loads.", "The boot loader does **low-level CPU initialization**.", "It **initializes the flash** file system.", "It **finds and loads IOS**, using the **BOOT environment variable** (set with `boot system`)."]},
+  {"hook": "**P**lease **B**ring **C**offee **F**or **I**T: **P**OST → **B**oot loader → **C**PU init → **F**lash init → **I**OS."},
+  {"p": "Lost the password? Password recovery needs **physical console access**, because you interrupt the boot to bypass the startup configuration."},
+  {"h": "Give the switch a management address"},
+  {"p": "A Layer 2 switch's physical ports can't hold an IP address. The address goes on the **SVI** (`interface vlan 1` by default), and the switch also needs a default gateway to be managed from other subnets."},
+  {"code": ["S1(config)# interface vlan 99", "S1(config-if)# ip address 172.17.99.11 255.255.255.0", "S1(config-if)# no shutdown", "S1(config-if)# exit", "S1(config)# ip default-gateway 172.17.99.1"]},
+  {"h": "Ports: duplex, speed, MDIX"},
+  {"ul": [
+    "**Full duplex** sends and receives at the same time, with no collisions. **Half duplex** takes turns.",
+    "**Duplex mismatch** causes **late collisions on the half-duplex end**.",
+    "`mdix auto` lets either a straight-through or a crossover cable work. Check it with `show controllers ethernet-controller <int> phy`.",
+    "Error counters: **runt** = smaller than 64 bytes, **giant** = bigger than the maximum frame, **CRC** = a corrupted frame (often cabling)."
+  ]},
+  {"h": "Secure remote access with SSH"},
+  {"hook": "SSH setup is **H-D-K-U-L**: **H**ostname, **D**omain name, **K**eys (RSA), **U**ser, **L**ines (VTY)."},
+  {"code": ["S1(config)# hostname S1", "S1(config)# ip domain-name cisco.com", "S1(config)# crypto key generate rsa general-keys modulus 1024", "S1(config)# username admin secret Str0ngPass", "S1(config)# ip ssh version 2", "S1(config)# line vty 0 15", "S1(config-line)# transport input ssh", "S1(config-line)# login local"]},
+  {"trap": "`login local` doesn't work on its own: it needs a **`username … secret …`** entry. Telnet stays allowed until `transport input ssh` replaces `transport input all`."},
+  {"h": "Router basics and CLI habits"},
+  {"ul": [
+    "Router interfaces start **shut down**, so enter `no shutdown`.",
+    "A **loopback** is a logical interface that's always up while the router runs. You can have many.",
+    "CLI modes: `>` user → `enable` → `#` privileged → `configure terminal` → `(config)#`. `exit` goes up one level; `end` jumps to `#`.",
+    "Command history keeps **10** commands by default; change it with `terminal history size`, and recall with the Up arrow or Ctrl+P."
+  ]}
+ ],
+ "recap": ["POST comes first; the BOOT variable says where IOS is.", "Management IP goes on an SVI, plus `ip default-gateway`.", "SSH = H-D-K-U-L; `login local` needs a username.", "Duplex mismatch → late collisions on the half-duplex side."]
+},
+{
+ "m": 2, "title": "Switching Concepts", "time": 5,
+ "idea": "A switch learns from the source MAC and forwards by the destination MAC. Every port is its own collision domain, but the whole switch (VLAN) is one broadcast domain.",
+ "blocks": [
+  {"h": "Learn, then forward"},
+  {"steps": ["A frame arrives. The switch records **source MAC + incoming port** in the MAC (CAM) table.", "It looks up the **destination MAC**.", "**Known** → it sends the frame out that one port. **Unknown unicast, broadcast or multicast** → it **floods** out every port except the one the frame came in on.", "If the destination is on the same port the frame came in on, the frame is **filtered** (dropped)."]},
+  {"hook": "**S**ource = **S**ave it. **D**estination = **D**eliver it."},
+  {"h": "Forwarding methods"},
+  {"table": [["Method", "Waits for", "Error check", "Speed"], ["Store-and-forward", "Whole frame", "Yes (FCS/CRC)", "Slowest, safest; buffers mixed speeds"], ["Cut-through (fast-forward)", "Destination MAC only", "No", "Fastest, can forward bad frames"], ["Fragment-free", "First 64 bytes", "Catches collision fragments", "Middle"]]},
+  {"h": "Collision vs broadcast domains"},
+  {"ul": [
+    "**Hub**: everything shares **one collision domain**.",
+    "**Switch**: **each port** is a collision domain (microsegmentation), but broadcasts still go everywhere in the VLAN.",
+    "**Router**: each interface is a separate **broadcast domain**."
+  ]},
+  {"hook": "To count broadcast domains, **count the router interfaces in use** (each LAN and each router-to-router link). To count collision domains, count the switch and router ports with something plugged in."},
+  {"h": "Fixing congestion"},
+  {"p": "Things that help: **high port density** (keeps traffic local), **large frame buffers**, **fast port speeds**, **fast internal switching** (ASICs), and low per-port cost."},
+  {"trap": "Adding a switch makes the **broadcast domain bigger** and the **collision domains smaller**. It never reduces broadcasts."}
+ ],
+ "recap": ["Learn the source, forward by the destination, flood the unknown.", "Store-and-forward checks the FCS; cut-through doesn't.", "Switch port = collision domain; router interface = broadcast domain."]
+},
+{
+ "m": 3, "title": "VLANs", "time": 8,
+ "idea": "A VLAN is a broadcast domain you create in software. Trunks carry many VLANs between switches by tagging frames, except the native VLAN, which is sent untagged.",
+ "blocks": [
+  {"h": "VLAN types"},
+  {"table": [["Type", "What it's for"], ["Default (VLAN 1)", "Every port starts here; it's also the initial native and management VLAN"], ["Data / user", "Separates users and devices into groups"], ["Native", "Untagged traffic on an 802.1Q trunk; use an unused VLAN"], ["Management", "SSH, Telnet, HTTP(S), SNMP to manage the switch"], ["Voice", "IP phone traffic with QoS; aim for under 150 ms delay"]]},
+  {"p": "Normal range **1–1005** (stored in `vlan.dat`); extended range **1006–4094**."},
+  {"h": "The 802.1Q tag (4 bytes)"},
+  {"table": [["Field", "Size", "Purpose"], ["Type (TPID)", "2 bytes", "0x8100 = this frame is tagged"], ["User priority (PCP)", "3 bits", "CoS / QoS level"], ["CFI", "1 bit", "Token Ring compatibility"], ["VLAN ID", "12 bits", "Up to 4096 VLANs"]]},
+  {"hook": "Tag sizes go **2 bytes, 3 bits, 1 bit, 12 bits**: \"Two, three, one, twelve\". The VLAN ID is the big 12-bit field because it has to count to 4096."},
+  {"h": "Configure it"},
+  {"code": ["S1(config)# vlan 20", "S1(config-vlan)# name STUDENTS", "S1(config-vlan)# interface fa0/18", "S1(config-if)# switchport mode access", "S1(config-if)# switchport access vlan 20", "S1(config-if)# mls qos trust cos", "S1(config-if)# switchport voice vlan 150"], "cap": "Access port with a data VLAN plus a voice VLAN"},
+  {"code": ["S1(config)# interface g0/1", "S1(config-if)# switchport mode trunk", "S1(config-if)# switchport trunk native vlan 99", "S1(config-if)# switchport trunk allowed vlan 10,20,99"], "cap": "Trunk port"},
+  {"h": "DTP: will these two ports trunk?"},
+  {"table": [["", "dynamic auto", "dynamic desirable", "trunk", "access"], ["dynamic auto", "access", "trunk", "trunk", "access"], ["dynamic desirable", "trunk", "trunk", "trunk", "access"], ["trunk", "trunk", "trunk", "trunk", "✗ mismatch"], ["access", "access", "access", "✗ mismatch", "access"]]},
+  {"hook": "**Auto is lazy.** It only agrees to trunk if the other side asks (desirable or trunk). Two lazy ports never trunk."},
+  {"p": "Best practice: set trunks manually (`switchport mode trunk`) and turn DTP off with `switchport nonegotiate`, especially toward non-Cisco switches."},
+  {"h": "Verify and remove"},
+  {"code": ["S1# show vlan brief", "S1# show interfaces trunk", "S1# show interfaces fa0/18 switchport"]},
+  {"ul": [
+    "`show vlan brief` **doesn't list trunk ports**, so check those with `show interfaces trunk`.",
+    "`no vlan 20` deletes one VLAN; its ports become **inactive**, not moved to VLAN 1.",
+    "`no switchport access vlan 20` sends that port back to **VLAN 1**.",
+    "`delete flash:vlan.dat` wipes **all** VLANs."
+  ]},
+  {"trap": "If a VLAN isn't in the trunk's **allowed list**, its traffic silently never crosses, even though both switches have the VLAN."}
+ ],
+ "recap": ["VLAN = broadcast domain; the native VLAN is untagged.", "Tag: TPID 2 B, PRI 3 b, CFI 1 b, VID 12 b.", "Auto + auto = no trunk.", "Deleting a VLAN strands its ports."]
+},
+{
+ "m": 4, "title": "Inter-VLAN Routing", "time": 6,
+ "idea": "Hosts in different VLANs need a router (or a Layer 3 switch) to talk. Pick the method, then check VLAN, trunk, tag, IP and gateway in that order.",
+ "blocks": [
+  {"h": "Three methods"},
+  {"table": [["Method", "How", "Switch side", "Notes"], ["Legacy", "One router interface per VLAN", "Access ports", "Doesn't scale"], ["Router-on-a-stick", "One router interface split into subinterfaces", "**Trunk** port", "One link carries every VLAN, so it can bottleneck"], ["Layer 3 switch", "One **SVI** per VLAN plus `ip routing`", "Nothing extra", "Fastest; no router needed"]]},
+  {"h": "Router-on-a-stick"},
+  {"code": ["R1(config)# interface g0/0.10", "R1(config-subif)# encapsulation dot1Q 10", "R1(config-subif)# ip address 192.168.10.1 255.255.255.0", "R1(config-subif)# interface g0/0.20", "R1(config-subif)# encapsulation dot1Q 20", "R1(config-subif)# ip address 192.168.20.1 255.255.255.0", "R1(config-subif)# interface g0/0", "R1(config-if)# no shutdown"]},
+  {"hook": "**Tag before you address.** IOS rejects `ip address` on a subinterface until `encapsulation dot1Q <vlan>` is set."},
+  {"ul": [
+    "One subinterface **per VLAN**: if the exhibit shows 4 subnets, you need 4 subinterfaces.",
+    "The physical interface needs **no IP address**, only `no shutdown`.",
+    "Routers don't speak DTP, so the switch port must be set to `switchport mode trunk` manually."
+  ]},
+  {"h": "Layer 3 switch"},
+  {"code": ["D1(config)# ip routing", "D1(config)# interface vlan 10", "D1(config-if)# ip address 192.168.10.1 255.255.255.0", "D1(config-if)# no shutdown", "D1(config)# interface g1/0/1", "D1(config-if)# no switchport", "D1(config-if)# ip address 10.10.10.2 255.255.255.0"]},
+  {"p": "A **routed port** (`no switchport`) behaves like a router interface: it's in no VLAN, doesn't trunk, and takes an IP address directly."},
+  {"h": "Troubleshooting checklist"},
+  {"steps": ["Does the VLAN exist, and are the host ports in it? (`show vlan brief`)", "Is the trunk up, with the VLAN **allowed**? (`show interfaces trunk`)", "Does the subinterface's **dot1Q number match the VLAN**?", "Is the subinterface or SVI IP in the **same subnet** as the hosts?", "Do the hosts use that IP as their **default gateway**?"]},
+  {"trap": "In the exhibit questions, the bug is usually a swapped detail: `encapsulation dot1Q 5` on the VLAN 10 subinterface, or an IP from the wrong subnet."}
+ ],
+ "recap": ["Legacy = access ports; ROAS = trunk + subinterfaces; L3 switch = SVIs + `ip routing`.", "Tag before you address.", "Check VLAN → trunk → tag → IP → gateway."]
+},
+{
+ "m": 5, "title": "STP Concepts", "time": 8,
+ "idea": "Redundant switch links create loops, and Ethernet has no TTL to stop them. STP elects a root and blocks just enough ports to leave one loop-free path. Lower always wins.",
+ "blocks": [
+  {"h": "Why loops are fatal"},
+  {"ul": ["**Broadcast storms**: frames circle forever; the switches drown and drop new traffic.", "**MAC table instability**: the same MAC keeps appearing on different ports.", "**Duplicate unicast frames** reach hosts."]},
+  {"h": "The election in four steps"},
+  {"steps": ["**Elect the root bridge**: lowest **Bridge ID**. All of its ports are designated.", "Every other switch picks one **root port**: its lowest total **path cost** to the root.", "Every segment gets one **designated port**: the side with the lowest cost to the root.", "Every remaining port becomes an **alternate** (blocking) port."]},
+  {"hook": "Think of a kingdom. **Crown the king** (root bridge) → each village picks **its best road to the king** (root port) → each road gets **one guard** (designated port) → **close every other road** (blocked)."},
+  {"h": "Bridge ID and costs"},
+  {"p": "BID = **priority** (default **32768**) + **extended system ID** (the VLAN number) + **MAC**. Priority goes in **steps of 4096** from 0 to 61440. If all priorities tie, the **lowest MAC** becomes root."},
+  {"table": [["Link speed", "STP cost"], ["10 Gb/s", "2"], ["1 Gb/s", "4"], ["100 Mb/s", "19"], ["10 Mb/s", "100"]]},
+  {"p": "Root-port ties are broken by the lowest sender BID, then the lowest sender port priority, then the lowest port ID."},
+  {"code": ["S1(config)# spanning-tree vlan 1 root primary", "S1(config)# spanning-tree vlan 1 priority 24576", "S1# show spanning-tree vlan 1"]},
+  {"h": "Port states (802.1D)"},
+  {"table": [["State", "Processes BPDUs", "Learns MACs", "Forwards data"], ["Blocking", "✓", "", ""], ["Listening", "✓", "", ""], ["Learning", "✓", "✓", ""], ["Forwarding", "✓", "✓", "✓"], ["Disabled", "", "", ""]]},
+  {"hook": "**Learning** is the first state that learns MACs; only **forwarding** also sends data."},
+  {"h": "STP flavours"},
+  {"table": [["Protocol", "Standard", "Trees"], ["STP", "IEEE 802.1D", "One for all VLANs"], ["PVST+", "Cisco", "One 802.1D tree per VLAN"], ["RSTP", "IEEE 802.1w", "One tree, fast convergence"], ["Rapid PVST+", "Cisco", "One RSTP tree per VLAN"], ["MSTP / MST", "IEEE 802.1s", "Groups of VLANs share up to 16 RSTP instances"]]},
+  {"p": "RSTP adds the **alternate** and **backup** roles and only three states: discarding, learning and forwarding. **PortFast** (an edge port) skips straight to forwarding on end-device ports."},
+  {"trap": "Spanning tree **doesn't stop broadcasts**; it only removes the loop they would circle. It's on by default, so never turn it off."}
+ ],
+ "recap": ["Lowest BID wins root; ties go to the lowest MAC.", "Root port = cheapest path to root; one designated port per segment.", "Priority in steps of 4096; 32768 default.", "MACs are learned in learning and forwarding."]
+},
+{
+ "m": 6, "title": "EtherChannel", "time": 5,
+ "idea": "Bundle up to 8 identical links into one logical link. STP sees one port, so nothing is blocked and you get the bandwidth of all of them.",
+ "blocks": [
+  {"h": "Why bother"},
+  {"ul": ["More bandwidth from **existing** ports, with no upgrade.", "STP treats the bundle as **one link**, so nothing is blocked.", "**Load balancing** per flow (by source/destination MAC or IP).", "If one member fails, the others carry on and STP doesn't recalculate.", "You configure **one port-channel interface**, which keeps every member consistent."]},
+  {"h": "Rules for members"},
+  {"p": "Same **speed and duplex**, and the same **VLAN setup**: either access ports in the same VLAN, or trunks with the **same allowed VLANs and native VLAN**. Members don't have to sit next to each other on the switch. A bundle connects exactly **two devices**."},
+  {"h": "Negotiation: PAgP vs LACP"},
+  {"table": [["", "PAgP (Cisco)", "LACP (IEEE 802.3ad)"], ["Actively asks", "desirable", "active"], ["Only answers", "auto", "passive"], ["Forced, no protocol", "on", "on"]]},
+  {"hook": "**Desirable / Active = talkers. Auto / Passive = listeners.** A bundle forms if at least one side talks. Two listeners never form one. **on** only works with **on**."},
+  {"code": ["S1(config)# interface range g0/1 - 2", "S1(config-if-range)# channel-group 1 mode active", "S1(config-if-range)# exit", "S1(config)# interface port-channel 1", "S1(config-if)# switchport mode trunk", "S1(config-if)# switchport trunk allowed vlan 1,2,20"]},
+  {"h": "Verify"},
+  {"code": ["S1# show etherchannel summary", "S1# show etherchannel port-channel", "S1# show interfaces port-channel 1"]},
+  {"p": "Summary flags: **SU** = a Layer 2 bundle in use (good). **SD** = Layer 2 and **down**. **P** = member bundled. **I** = stand-alone. **s** = suspended."},
+  {"trap": "`on` with `desirable` or `active` **fails**, because `on` never sends negotiation packets. Mismatched allowed-VLAN lists also stop the bundle forming."}
+ ],
+ "recap": ["Up to 8 links → 1 logical link; STP sees one port.", "PAgP desirable/auto; LACP active/passive; on = no protocol.", "Members must match speed, duplex and VLAN settings."]
+},
+{
+ "m": 7, "title": "DHCPv4", "time": 6,
+ "idea": "Clients get their address in four messages (DORA). Routers block broadcasts, so a remote server needs a relay agent (`ip helper-address`).",
+ "blocks": [
+  {"h": "DORA"},
+  {"table": [["#", "Message", "From", "Sent as"], ["1", "DHCPDISCOVER", "Client", "Broadcast (255.255.255.255, FF-FF-FF-FF-FF-FF)"], ["2", "DHCPOFFER", "Server", "Unicast (usually)"], ["3", "DHCPREQUEST", "Client", "Broadcast, which also declines any other offers"], ["4", "DHCPACK", "Server", "Unicast; the lease is confirmed"]]},
+  {"hook": "**DORA the explorer**: **D**iscover, **O**ffer, **R**equest, **A**cknowledge. The client sends the odd-numbered messages (1 and 3), and both are broadcasts."},
+  {"ul": ["Ports: server **UDP 67**, client **UDP 68**.", "Renewal: a **unicast DHCPREQUEST** to the same server at 50% of the lease.", "If the lease has expired or the client was off for a long time, it starts again with a broadcast DISCOVER.", "If no server answers, Windows uses **APIPA 169.254.x.x**.", "DHCPNAK = the offer is no longer valid."]},
+  {"h": "Router as DHCP server"},
+  {"code": ["R1(config)# ip dhcp excluded-address 192.168.10.1 192.168.10.10", "R1(config)# ip dhcp pool LAN-10", "R1(dhcp-config)# network 192.168.10.0 255.255.255.0", "R1(dhcp-config)# default-router 192.168.10.1", "R1(dhcp-config)# dns-server 192.168.11.5", "R1(dhcp-config)# domain-name example.com"]},
+  {"code": ["R1# show ip dhcp binding", "R1# show ip dhcp server statistics", "R1# show running-config | section dhcp"], "cap": "Verify: the binding shows IP ↔ MAC"},
+  {"h": "Relay and client"},
+  {"code": ["R1(config)# interface g0/0", "R1(config-if)# ip helper-address 192.168.11.6"], "cap": "Relay goes on the interface facing the clients"},
+  {"code": ["R1(config)# interface g0/1", "R1(config-if)# ip address dhcp"], "cap": "The router as a DHCP client (e.g. toward the ISP)"},
+  {"h": "Pool math in 10 seconds"},
+  {"steps": ["Usable addresses = 2^(32 − prefix) − 2. Memorize: /24 = 254, /25 = 126, /26 = 62, /27 = 30, /28 = 14.", "Subtract the reserved or excluded addresses.", "Example: /26 with 14 reserved → 62 − 14 = **48**."]},
+  {"trap": "`excluded-address A B` excludes the **whole range** from A to B, not just the two endpoints (.1–.15 is 15 addresses)."}
+ ],
+ "recap": ["DORA; DISCOVER and REQUEST are broadcasts.", "UDP 67 server, 68 client.", "`ip helper-address` on the client-facing interface.", "/24 = 254, /25 = 126, /26 = 62, /27 = 30."]
+},
+{
+ "m": 8, "title": "SLAAC and DHCPv6", "time": 7,
+ "idea": "IPv6 hosts ask routers for a Router Advertisement. Its M and O flags tell them whether to build their own address (SLAAC), also ask a server for extras, or get everything from a server.",
+ "blocks": [
+  {"h": "RS and RA"},
+  {"p": "A host sends a **Router Solicitation** to ff02::2 (all routers). The router answers with a **Router Advertisement** to ff02::1 (all nodes) containing the **prefix and prefix length**. The host's **default gateway is the router's link-local address**. Routers only send RAs after `ipv6 unicast-routing`."},
+  {"h": "The three methods"},
+  {"table": [["M flag", "O flag", "Method", "Address from", "DNS etc. from"], ["0", "0", "SLAAC only (default)", "Host itself", "The RA"], ["0", "1", "Stateless DHCPv6", "Host itself (SLAAC)", "DHCPv6 server"], ["1", "—", "Stateful DHCPv6", "DHCPv6 server", "DHCPv6 server"]]},
+  {"hook": "**M = Managed**: the server manages your **M**ain address. **O = Other**: the server only gives **O**ther info (DNS, domain)."},
+  {"code": ["R1(config)# ipv6 unicast-routing", "R1(config)# interface g0/1", "R1(config-if)# ipv6 nd other-config-flag"], "cap": "Stateless: the O flag"},
+  {"code": ["R1(config-if)# ipv6 nd managed-config-flag", "R1(config-if)# ipv6 nd prefix default no-autoconfig"], "cap": "Stateful: the M flag (optionally stop SLAAC too)"},
+  {"h": "Building the interface ID"},
+  {"ul": ["**EUI-64**: split the 48-bit MAC in half, insert **FFFE** in the middle, flip the **7th bit** of the first byte.", "Or a **random** 64-bit ID generated by the OS (privacy).", "Before using the address, the host runs **DAD**: it sends a Neighbor Solicitation for its own address. **No Neighbor Advertisement back** means the address is unique."]},
+  {"h": "DHCPv6 messages"},
+  {"table": [["Stateful", "Stateless"], ["SOLICIT → ADVERTISE → REQUEST → REPLY", "INFORMATION-REQUEST → REPLY"]]},
+  {"p": "Ports: client **UDP 546**, server **UDP 547**. Clients send to a link-local multicast address, so a server on another subnet needs a relay on the **client-facing** interface."},
+  {"code": ["R1(config)# ipv6 dhcp pool STATELESS", "R1(config-dhcpv6)# dns-server 2001:db8:acad:1::5", "R1(config-dhcpv6)# domain-name example.com", "R1(config)# interface g0/1", "R1(config-if)# ipv6 dhcp server STATELESS", "R1(config-if)# ipv6 dhcp relay destination 2001:db8:acad:2::10"]},
+  {"trap": "If clients get an address but **no DNS**, the router is still at the SLAAC default (O = 0). In stateless mode the server's \"active clients\" count is **0**, and that's normal."}
+ ],
+ "recap": ["RS to ff02::2, RA to ff02::1; the gateway is the router's link-local address.", "M = managed address; O = other info.", "Stateless uses INFORMATION-REQUEST; stateful uses SOLICIT/ADVERTISE/REQUEST/REPLY.", "DAD = NS with no NA back."]
+},
+{
+ "m": 9, "title": "FHRP Concepts", "time": 4,
+ "idea": "A single default gateway is a single point of failure. First-hop redundancy protocols let two or more routers share one virtual IP and MAC, so hosts never need to change their gateway.",
+ "blocks": [
+  {"h": "How it works"},
+  {"p": "Hosts use the **virtual IP** as their default gateway. ARP for it returns the **virtual MAC**. One router actually forwards traffic; another watches its hellos and takes over if they stop."},
+  {"steps": ["The forwarding (active) router fails.", "The standby router **stops receiving hello messages**.", "The standby router **takes over the forwarding role**.", "It now owns the **virtual IP and virtual MAC**, so hosts notice nothing."]},
+  {"h": "Which protocol is which"},
+  {"table": [["Protocol", "Owner", "Key idea"], ["HSRP", "Cisco", "One **active** + one **standby** router"], ["HSRP for IPv6", "Cisco", "Same idea for IPv6"], ["VRRPv2", "IEEE (open)", "One **master** + backups; IPv4 only"], ["VRRPv3", "IEEE (open)", "IPv4 and IPv6"], ["GLBP", "Cisco", "**Load balances** across routers (IPv4)"], ["GLBP for IPv6", "Cisco", "Load balancing for IPv6"], ["IRDP", "Legacy (open)", "Uses ICMP router discovery"]]},
+  {"hook": "**H**SRP = **H**ot **S**tandby (active/standby). **V**RRP = **V**endor-neutral (master/backup). **G**LBP = **G**ateway **L**oad **B**alancing. **I**RDP = **I**CMP."},
+  {"code": ["R1(config)# interface g0/1", "R1(config-if)# standby version 2", "R1(config-if)# standby 1 ip 192.168.1.254", "R1(config-if)# standby 1 priority 150", "R1(config-if)# standby 1 preempt", "R1# show standby brief"], "cap": "HSRP: the highest priority wins; preempt lets it take the active role back"},
+  {"trap": "Host gateway questions want the **virtual IP** (e.g. .100 or .254), never a real router interface address."}
+ ],
+ "recap": ["Hosts point at the virtual IP and MAC.", "HSRP active/standby (Cisco); VRRP master/backup (open); GLBP load-balances.", "Failover: hellos stop → standby takes the virtual IP and MAC."]
+},
+{
+ "m": 10, "title": "LAN Security Concepts", "time": 7,
+ "idea": "Control who gets in (AAA / 802.1X) and know which Layer 2 attack each switch feature stops. The attack → defence table answers most of these questions.",
+ "blocks": [
+  {"h": "AAA"},
+  {"table": [["Part", "Question it answers", "Example"], ["Authentication", "**Who** are you?", "Username/password; local or server-based"], ["Authorization", "**What** may you do?", "Access to resources; PASS/FAIL per request"], ["Accounting", "What **did** you do?", "Logs commands, time, data used; billing, auditing"]]},
+  {"hook": "AAA = **Who are you? What can you do? What did you do?**"},
+  {"table": [["", "RADIUS", "TACACS+"], ["Owner", "Open standard", "Cisco"], ["Transport", "UDP 1812/1813", "TCP 49"], ["Encrypts", "Password only", "Whole message"], ["AAA parts", "Authentication + authorization combined", "All three separate"]]},
+  {"p": "**Local AAA** stores the users on the device, which suits small networks. **Server-based AAA** (RADIUS or TACACS+) scales to large ones."},
+  {"h": "802.1X: port-based access control"},
+  {"ul": ["**Supplicant**: the client asking for access.", "**Authenticator**: the switch or AP controlling the port.", "**Authentication server**: usually RADIUS."]},
+  {"h": "Endpoint security products"},
+  {"p": "Cisco **ESA** (email), **WSA** (web) and the **NAC** appliance protect endpoints. ASA, IPS and VPN appliances protect the network edge."},
+  {"h": "Layer 2 attacks and their fixes"},
+  {"table": [["Attack", "What happens", "Defence"], ["MAC address flooding", "CAM table fills; switch floods frames within the VLAN", "Port security"], ["VLAN hopping (DTP)", "Attacker negotiates a trunk", "Disable DTP; set trunks manually; access mode on user ports"], ["VLAN double-tagging", "Hidden second tag in the native VLAN", "Native VLAN = an unused VLAN"], ["DHCP starvation", "Pool exhausted, so users get no IP", "Port security + DHCP snooping"], ["DHCP spoofing", "Rogue server gives a fake gateway or DNS", "DHCP snooping"], ["ARP spoofing / poisoning", "Fake ARP replies; man-in-the-middle", "Dynamic ARP Inspection (DAI)"], ["MAC/IP address spoofing", "Pretending to be another host", "IP Source Guard"], ["STP manipulation", "Rogue switch becomes root", "BPDU guard, root guard"], ["CDP/LLDP reconnaissance", "Leaks models, versions, addresses", "Disable where not needed"]]},
+  {"hook": "Match the protocol to the guard: **DHCP** attacks → DHCP **snooping**. **ARP** attacks → **ARP** inspection. **MAC** flooding → **port** security. **STP** → **BPDU** guard."},
+  {"trap": "When the CAM table is full, flooding stays **inside the local VLAN**; it doesn't reach every port on every switch."}
+ ],
+ "recap": ["AAA = who / what / what did.", "RADIUS: UDP, open; TACACS+: TCP 49, Cisco, encrypts everything.", "802.1X: supplicant, authenticator, authentication server.", "Learn the attack → defence table."]
+},
+{
+ "m": 11, "title": "Switch Security Configuration", "time": 7,
+ "idea": "Turn the Module 10 defences into commands: port security, VLAN hardening, DHCP snooping, DAI and BPDU guard.",
+ "blocks": [
+  {"h": "Port security"},
+  {"code": ["S1(config)# interface fa0/1", "S1(config-if)# switchport mode access", "S1(config-if)# switchport port-security", "S1(config-if)# switchport port-security maximum 2", "S1(config-if)# switchport port-security mac-address sticky", "S1(config-if)# switchport port-security violation restrict"]},
+  {"ul": ["The port must be **access** (or trunk) mode first; dynamic ports refuse port security.", "Default: **maximum 1** MAC address, violation mode **shutdown**.", "**Sticky** = learned dynamically **and written to the running config**. Save the config and the addresses survive a reboot.", "Dynamic secure addresses are lost on reboot; static ones are entered by hand."]},
+  {"table": [["Mode", "Drops frames", "Syslog / SNMP", "Violation counter", "Shuts the port"], ["Protect", "✓", "", "", ""], ["Restrict", "✓", "✓", "✓", ""], ["Shutdown (default)", "✓", "✓", "✓", "✓ err-disabled"]]},
+  {"hook": "**P-R-S** goes in alphabetical order and gets stricter: **P**rotect = **p**olite, silent. **R**estrict = **r**eports. **S**hutdown = **s**tops the port."},
+  {"code": ["S1# show port-security interface fa0/1", "S1# show port-security address", "S1(config-if)# shutdown", "S1(config-if)# no shutdown"], "cap": "Check it, and recover an err-disabled port"},
+  {"h": "Stop VLAN attacks"},
+  {"code": ["S1(config)# interface range fa0/1 - 16", "S1(config-if-range)# switchport mode access", "S1(config-if-range)# switchport nonegotiate", "S1(config)# interface g0/1", "S1(config-if)# switchport mode trunk", "S1(config-if)# switchport trunk native vlan 999", "S1(config)# interface range fa0/17 - 24", "S1(config-if-range)# switchport access vlan 1000", "S1(config-if-range)# shutdown"]},
+  {"h": "DHCP snooping, then DAI"},
+  {"code": ["S1(config)# ip dhcp snooping", "S1(config)# ip dhcp snooping vlan 10,20", "S1(config)# interface g0/1", "S1(config-if)# ip dhcp snooping trust", "S1(config)# interface range fa0/1 - 24", "S1(config-if-range)# ip dhcp snooping limit rate 6"], "cap": "Trust only the ports on the path toward the real DHCP server"},
+  {"code": ["S1(config)# ip arp inspection vlan 10", "S1(config)# ip arp inspection validate src-mac dst-mac ip", "S1(config)# interface g0/1", "S1(config-if)# ip arp inspection trust"], "cap": "DAI relies on the DHCP snooping binding table"},
+  {"p": "`validate src-mac` compares the Ethernet source MAC with the **sender MAC inside the ARP body**. `dst-mac` compares the destination MAC with the **target MAC**. `ip` drops invalid addresses."},
+  {"h": "PortFast and BPDU guard"},
+  {"code": ["S1(config-if)# spanning-tree portfast", "S1(config-if)# spanning-tree bpduguard enable", "S1(config)# spanning-tree portfast default", "S1(config)# spanning-tree portfast bpduguard default"]},
+  {"trap": "BPDU guard **error-disables** an edge port that receives a BPDU. That's how it stops someone plugging in a rogue switch; it doesn't prevent loops in general."}
+ ],
+ "recap": ["Port security defaults: max 1, shutdown.", "Protect < Restrict < Shutdown.", "Sticky + saved config = survives a reboot.", "Snooping trust only toward the server; DAI needs snooping."]
+},
+{
+ "m": 12, "title": "WLAN Concepts", "time": 8,
+ "idea": "Wi-Fi is 802.11 on 2.4 or 5 GHz. Know the standards, how a client joins, how APs are managed (CAPWAP), and that real security means WPA2/WPA3 encryption, not hiding the SSID.",
+ "blocks": [
+  {"h": "Wireless network sizes"},
+  {"table": [["Type", "Range", "Example"], ["WPAN", "6–9 m (20–30 ft)", "Bluetooth, ZigBee"], ["WLAN", "~91 m (300 ft)", "802.11 Wi-Fi in a home, office or campus"], ["WMAN", "A city or district", "Antennas mounted on buildings"], ["WWAN", "National / global", "Cellular, satellite"]]},
+  {"hook": "Sizes grow with the letter: **P**erson → **L**ocal building → **M**etro city → **W**ide world."},
+  {"h": "802.11 standards"},
+  {"table": [["Standard", "Band", "Max speed"], ["802.11b", "2.4 GHz", "11 Mb/s"], ["802.11a", "5 GHz", "54 Mb/s"], ["802.11g", "2.4 GHz", "54 Mb/s"], ["802.11n", "2.4 + 5 GHz", "~600 Mb/s"], ["802.11ac", "5 GHz", "~1.3 Gb/s (and more)"], ["802.11ax (Wi-Fi 6)", "2.4 + 5 GHz", "Highest, efficient"], ["802.11ad", "60 GHz (+2.4/5)", "Up to ~7 Gb/s, short range"]]},
+  {"hook": "**5 GHz only: a and ac** (\"**a**ll the 5s\"). **2.4 only: b and g.** **n and ax** do both."},
+  {"h": "How a client joins"},
+  {"steps": ["**Discover** the AP: **passive** (listen for the AP's **beacon** broadcasts) or **active** (send a **probe request**; needed when the SSID is hidden).", "**Authenticate** (open or shared key).", "**Associate**: the client gets an AID and starts sending data."]},
+  {"p": "Wi-Fi uses **CSMA/CA** (collision *avoidance*), because radios can't hear collisions while transmitting. In 2.4 GHz only channels **1, 6 and 11** don't overlap."},
+  {"h": "Topologies and APs"},
+  {"ul": ["**Ad hoc (IBSS)**: peer-to-peer, no AP. **Tethering** (a phone hotspot) is a variant.", "**Infrastructure (BSS/ESS)**: clients connect through APs. This is how you cover a building.", "**Autonomous AP**: configured one by one. **Lightweight AP**: managed by a **WLC** over **CAPWAP** (UDP 5246 control, 5247 data), which also carries client traffic between the AP and the WLC.", "**Omnidirectional** antennas suit open spaces and hallways; Yagi, dish and other directional antennas focus on one direction."]},
+  {"h": "Threats and security"},
+  {"table": [["Threat", "Example"], ["Interception", "Sniffing unencrypted traffic"], ["Intruders", "Unauthorized users joining"], ["Denial of service", "Misconfigured devices, jamming, or **accidental interference** (microwaves, cordless phones)"], ["Rogue AP", "An unauthorized AP plugged into the LAN"], ["Man-in-the-middle", "Evil twin AP"]]},
+  {"ul": ["**SSID cloaking** and **MAC filtering** are weak: they're easily bypassed.", "**WPA2** uses **AES** (CCMP); **WPA3** is the newest.", "**Personal** = one pre-shared key (home). **Enterprise** = 802.1X with a **RADIUS** server and a login per user."]},
+  {"trap": "Hiding the SSID is **not** the best way to secure Wi-Fi. Its only \"advantage\" is that clients must type the SSID in by hand."}
+ ],
+ "recap": ["PAN < LAN < MAN < WAN.", "5 GHz only: a, ac; 2.4 only: b, g.", "Beacons = passive discovery; probes = active.", "WPA2/3-Enterprise = RADIUS; CAPWAP = AP ↔ WLC."]
+},
+{
+ "m": 13, "title": "WLAN Configuration", "time": 5,
+ "idea": "Secure a home router in a set order, configure an enterprise WLAN on a WLC (VLAN interface first), and fix slow Wi-Fi by splitting traffic across the two bands.",
+ "blocks": [
+  {"h": "Home / small-office wireless router"},
+  {"steps": ["**Change the default admin username and password** first.", "Set a new **SSID** and **WPA2/WPA3** with a strong network password.", "Pick the channel and band settings.", "Use **DHCP** for clients and **NAT/PAT** so private addresses (10.x, 192.168.x) can reach the internet.", "Optional: **QoS** to put voice and video ahead of web and email; port forwarding."]},
+  {"p": "The router's **WAN side is a DHCP client** of the ISP; that's the easiest way to manage the public address."},
+  {"h": "Enterprise WLAN on a Cisco 3504 WLC"},
+  {"steps": ["Log in → the dashboard → **Advanced** for the full menus.", "Create a **VLAN interface** for the new WLAN (required **before** the WLAN itself).", "Add the **RADIUS server**: IP address and **shared secret**, which protects messages between the WLC and the RADIUS server; users never type it.", "**WLANs** tab → create the WLAN (SSID, interface) → Security → **WPA2 Enterprise** with that RADIUS server.", "Monitor using SNMP and syslog."]},
+  {"h": "Troubleshooting Wi-Fi"},
+  {"steps": ["Start simple: is the **wireless NIC enabled**, and is the **right SSID** selected?", "Check range, interference and channels.", "Check the security settings match.", "Update firmware as general maintenance."]},
+  {"hook": "**5 GHz = the fast lane**: more channels, less crowded, shorter range. **2.4 GHz = the long road**: goes further but is busy. Send streaming and time-sensitive traffic to 5 GHz; basic browsing and email to 2.4 GHz."},
+  {"p": "**Splitting the traffic**: give each band its **own SSID** so devices can be steered. This is the usual fix for a slow dual-band network."},
+  {"trap": "Moving users to 5 GHz helps because of **more channels and less congestion**, not because 5 GHz reaches further (it actually reaches less far)."}
+ ],
+ "recap": ["Change the default credentials first.", "WLC: VLAN interface before the WLAN; the shared secret is for WLC ↔ RADIUS.", "Slow dual-band Wi-Fi → separate SSIDs, 5 GHz for media."]
+},
+{
+ "m": 14, "title": "Routing Concepts", "time": 8,
+ "idea": "A router chooses the route with the longest prefix match. Only when two sources offer the same prefix does administrative distance decide, and then the metric. IP addresses stay the same end to end; MAC addresses change at every hop.",
+ "blocks": [
+  {"h": "How a router picks a route"},
+  {"steps": ["**Longest prefix match**: the most specific route wins (/24 beats /16 beats /0).", "For the *same* prefix from different sources: the **lowest administrative distance** wins.", "Within one routing protocol: the **lowest metric** wins (equal metrics load-balance)."]},
+  {"table": [["Route source", "AD"], ["Directly connected", "0"], ["Static", "1"], ["EIGRP (internal)", "90"], ["OSPF", "110"], ["IS-IS", "115"], ["RIP", "120"]]},
+  {"hook": "**E**IGRP 90 < **O**SPF 110 < **R**IP 120: they're in **alphabetical order and increasing AD**. Connected 0 and static 1 come before them all."},
+  {"h": "Reading a route"},
+  {"code": ["O    10.1.1.0/24 [110/65] via 192.168.200.2, 00:01:20, Serial0/1/0"], "cap": "Source code · destination · [AD/metric] · next hop · age · exit interface"},
+  {"p": "Codes: **C** connected, **L** local (the router's own /32 or /128), **S** static, **S*** default static, **O** OSPF, **D** EIGRP, **R** RIP. A default route creates the **gateway of last resort**; without one, packets that match nothing are dropped."},
+  {"h": "Finding the exit interface fast"},
+  {"steps": ["Find the block size from the mask: /26 = 64, /27 = 32, /28 = 16 (256 − the last mask octet).", "List each route's range: 172.16.1.192/27 covers .192–.223.", "Pick the most specific range that contains the address; use its interface."]},
+  {"p": "Example: 10.55.99.78 with routes .0/26, .64/26, .128/26, .192/27 → .78 sits in **.64–.127**, so use the .64/26 route's interface."},
+  {"h": "Packet forwarding"},
+  {"ul": ["The **destination IP never changes** along the path.", "At each hop the frame is rebuilt: the destination MAC = the **next hop's MAC** (found with ARP), starting with the host's **default gateway**.", "A connected route appears only when the interface has an IP address **and is up/up**, so remember `no shutdown`."]},
+  {"h": "Static vs dynamic"},
+  {"table": [["Static", "Dynamic"], ["Not advertised: more secure", "Discovers networks, adapts to failures"], ["Low CPU and bandwidth", "More CPU and bandwidth"], ["Known path", "Picks the best path automatically"], ["Doesn't scale; manual changes", "Scales; suits frequent topology changes"], ["Best for stub networks", "Best for large or changing networks"]]},
+  {"trap": "A /24 OSPF route (AD 110) **beats** a /16 static route (AD 1) for 10.1.1.1. Prefix length is compared **before** AD."}
+ ],
+ "recap": ["Longest prefix → lowest AD → lowest metric.", "Connected 0, static 1, EIGRP 90, OSPF 110, RIP 120.", "IP stays the same; MAC changes per hop.", "Block size = 256 − the last mask octet."]
+},
+{
+ "m": 15, "title": "IP Static Routing", "time": 7,
+ "idea": "`ip route` says: to reach this network, go via this next hop and/or this exit interface. Raise the AD to make a backup (floating) route; use 0.0.0.0/0 or ::/0 for a default route.",
+ "blocks": [
+  {"h": "Three ways to point a static route"},
+  {"table": [["Type", "Example", "Notes"], ["Next-hop (recursive)", "ip route 10.0.0.0 255.0.0.0 192.168.1.2", "The router looks up the next hop again to find the exit interface"], ["Directly attached", "ip route 10.0.0.0 255.0.0.0 s0/0/0", "Exit interface only; fine on point-to-point links"], ["Fully specified", "ip route 10.0.0.0 255.0.0.0 g0/1 192.168.1.2", "Both; **use on Ethernet (multiaccess)** links"]]},
+  {"hook": "**\"Where to, which door, which neighbour\"**: network/mask, exit interface, next hop. A fully specified route answers both of the last two, so there's no second lookup."},
+  {"h": "IPv6 static routes"},
+  {"code": ["R1(config)# ipv6 unicast-routing", "R1(config)# ipv6 route 2001:db8:acad:4::/64 2001:db8:acad:3::2", "R1(config)# ipv6 route 2001:db8:acad:4::/64 s0/0/0", "R1(config)# ipv6 route 2001:db8:acad:4::/64 g0/1 fe80::2"]},
+  {"p": "A **link-local next hop needs an exit interface**, because the same fe80:: address can exist on every link."},
+  {"h": "Default routes"},
+  {"code": ["R1(config)# ip route 0.0.0.0 0.0.0.0 209.165.200.226", "R1(config)# ipv6 route ::/0 2001:db8:acad:2::2"]},
+  {"p": "Put default routes on **stub routers** and the **edge router facing the ISP**, not on the router that *is* the gateway."},
+  {"h": "Floating static routes"},
+  {"p": "A floating route is a backup with an **AD higher than the primary route**. It stays hidden until the primary disappears."},
+  {"code": ["R1(config)# ip route 0.0.0.0 0.0.0.0 s0/0/0", "R1(config)# ip route 0.0.0.0 0.0.0.0 s0/1/0 10", "R1(config)# ip route 172.16.32.0 255.255.224.0 s0/0/1 200"], "cap": "Backup default route (AD 10 > 1), and a backup for an OSPF route (200 > 110)"},
+  {"hook": "**Floating = it floats above** (higher AD) until the primary sinks. To back up OSPF, use more than 110; RIP, more than 120; another static route, more than 1."},
+  {"h": "Host routes, changes and checks"},
+  {"ul": ["Host route = **/32** (IPv4) or **/128** (IPv6). **L** entries are created automatically; **S** host routes are typed by hand.", "You can't edit a static route: use `no ip route …` then add the new one.", "Test a floating route by **shutting the primary interface**, then running `show ip route`."]},
+  {"code": ["R1# show ip route static", "R1# show ipv6 route static", "R1# show ip route 10.0.0.0"]},
+  {"trap": "A floating route with AD **100** behind OSPF (110) isn't floating; it **replaces** OSPF immediately. Also make sure the mask matches the network (/19 = 255.255.224.0)."}
+ ],
+ "recap": ["Next-hop = recursive; fully specified for Ethernet.", "Link-local next hop needs an exit interface.", "Default: 0.0.0.0 0.0.0.0 / ::/0.", "Floating AD must be greater than the primary's AD."]
+},
+{
+ "m": 16, "title": "Troubleshoot Static and Default Routes", "time": 4,
+ "idea": "Follow the packet hop by hop. Every router must know the way **to** the destination **and** the way **back**. Most faults are one wrong number.",
+ "blocks": [
+  {"h": "A repeatable method"},
+  {"steps": ["**ping** the destination, then a nearer hop, to narrow down where it breaks.", "**traceroute** to see the last hop that answered.", "`show ip interface brief`: are the interfaces **up/up** with the right IPs?", "`show ip route`: does **each** router have a route to the destination **and** back to the source?", "Check every route's **network, mask, next hop and exit interface**."]},
+  {"code": ["R1# ping 192.168.2.10", "R1# traceroute 192.168.2.10", "R1# show ip interface brief", "R1# show ip route", "R1# show cdp neighbors"]},
+  {"hook": "**There and back again.** A ping needs a route in both directions. If R1 can't reach R2's LAN but R2 has a default route to R1, look for the missing return route on R1."},
+  {"h": "The usual suspects"},
+  {"table": [["Symptom", "Likely cause"], ["Route missing from the table", "The exit interface is down, or the next hop is unreachable"], ["Ping to the next hop works, but not to the LAN beyond", "The static route points to the wrong network or next hop"], ["Traffic goes to the ISP instead of the internal LAN", "The specific return route is missing, so the default route catches it"], ["Backup path used while the primary is up", "Floating route AD is too low"], ["Connected network not in the table", "The interface hasn't been enabled (`no shutdown`)"]]},
+  {"p": "When a network changes, a static route whose exit interface goes down is **removed** automatically and comes back when the interface does. Dynamic routing would find another path; static routing won't."},
+  {"trap": "In Packet Tracer questions the cause is usually **routing between the routers** (a missing or wrong route), not the DNS or clock rate distractors."}
+ ],
+ "recap": ["ping → traceroute → interfaces → routing tables.", "Routes needed both ways.", "A static route vanishes when its exit interface goes down."]
+}
+]
+}

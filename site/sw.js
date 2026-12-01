@@ -1,8 +1,8 @@
 /* Offline support: the app shell and question bank are cached after the first visit.
    Bump VERSION whenever app.js / styles.css / questions.json change. */
-var VERSION = 'v3';
+var VERSION = 'v4';
 var CACHE = 'ccna2r-' + VERSION;
-var SHELL = ['./', 'index.html', 'styles.css?' + VERSION, 'app.js?' + VERSION, 'data/questions.json', 'manifest.webmanifest', 'icon.svg'];
+var SHELL = ['./', 'index.html', 'styles.css?' + VERSION, 'app.js?' + VERSION, 'data/questions.json', 'data/lessons.json', 'manifest.webmanifest', 'icon.svg'];
 
 self.addEventListener('install', function (e) {
   e.waitUntil(caches.open(CACHE).then(function (c) { return c.addAll(SHELL); }).then(function () { return self.skipWaiting(); }));
@@ -21,7 +21,7 @@ self.addEventListener('fetch', function (e) {
   if (url.origin !== location.origin) return; // fonts etc. go straight to the network
 
   // Pages and the question bank: network first, so updates show up; cache when offline.
-  if (req.mode === 'navigate' || url.pathname.endsWith('/questions.json')) {
+  if (req.mode === 'navigate' || /\/(questions|lessons)\.json$/.test(url.pathname)) {
     e.respondWith(fetch(req).then(function (res) {
       var copy = res.clone();
       caches.open(CACHE).then(function (c) { c.put(req.mode === 'navigate' ? 'index.html' : req, copy); });
